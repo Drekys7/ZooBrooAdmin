@@ -1,6 +1,8 @@
 import { FactIconManager } from './components/FactIconManager'
+import { ZooProfileDialog, type ZooProfileDraft } from './components/ZooProfileDialog'
 import {
   Archive,
+  Building2,
   CalendarDays,
   ChevronDown,
   Clock3,
@@ -10,6 +12,7 @@ import {
   Languages,
   MapPinned,
   Redo2,
+  Save,
   Undo2,
   UploadCloud,
 } from 'lucide-react'
@@ -27,14 +30,14 @@ import { MapCanvas, type MapFocusRequest } from './components/MapCanvas'
 import { ToastRegion, type ToastData } from './components/Toast'
 import { useEditorStore } from './store/editorStore'
 import { useColorEditHistory } from './hooks/useColorEditHistory'
-import { localizeCategory, localizeEvent, localizeFact, localizeItem, localeName, translationCompletion, type MapCategory, type MapEvent, type MapItem } from './domain'
+import { localizeCategory, localizeEvent, localizeFact, localizeItem, localizeProfile, localeName, projectProfile, translationCompletion, type MapCategory, type MapEvent, type MapItem } from './domain'
 import './styles.css'
 import './components/zones.css'
 import { validateFont } from './domain/typography'
 import { DEFAULT_ZONES, ZoneSchema, type Zone } from './domain/zones'
 import { ZoneSidebar, ZoneInspector } from './components/ZoneEditor'
 
-type AssetSelectionField = 'factIconAssetId' | 'imageGallery' | 'iconAssetId' | 'categoryIconAssetId' | 'backgroundAssetId'
+type AssetSelectionField = 'factIconAssetId' | 'imageGallery' | 'iconAssetId' | 'categoryIconAssetId' | 'backgroundAssetId' | 'profileLogoAssetId'
 
 function formatDate(value: string | null) {
   if (!value) return 'Noch nicht veröffentlicht'
@@ -50,6 +53,7 @@ function App() {
   const [factIconManagerOpen, setFactIconManagerOpen] = useState(false)
   const [assetManagerOpen, setAssetManagerOpen] = useState(false)
   const [eventManagerOpen, setEventManagerOpen] = useState(false)
+  const [profileOpen, setProfileOpen] = useState(false)
   const [assetSelectionField, setAssetSelectionField] = useState<AssetSelectionField | null>(null)
   const [assetTargetFactId, setAssetTargetFactId] = useState<string | null>(null)
   const [assetTargetItemId, setAssetTargetItemId] = useState<string | null>(null)
@@ -98,8 +102,8 @@ function App() {
       const editable = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement
       if (event.key === 'Escape') {
         setAddingZone(false)
-        if (eventManagerOpen) return
-        else if (assetManagerOpen) { setAssetManagerOpen(false); setAssetSelectionField(null) }
+        if (assetManagerOpen) { setAssetManagerOpen(false); setAssetSelectionField(null) }
+        else if (eventManagerOpen || profileOpen) return
         else if (deleteDialogOpen) setDeleteDialogOpen(false)
         else if (deleteCategoryDialogOpen) setDeleteCategoryDialogOpen(false)
         else if (editor.activeTool === 'add') editor.setActiveTool('select')
@@ -116,7 +120,7 @@ function App() {
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [assetManagerOpen, deleteCategoryDialogOpen, deleteDialogOpen, editor, eventManagerOpen])
+  }, [assetManagerOpen, deleteCategoryDialogOpen, deleteDialogOpen, editor, eventManagerOpen, profileOpen])
 
   const project = editor.project
   useEffect(() => {
@@ -211,6 +215,7 @@ function App() {
     const ids = new Set<string>(project?.mapSettings.factIcons?.map(icon => icon.id) ?? [])
     if (!project) return ids
     if (project.backgroundAssetId) ids.add(project.backgroundAssetId)
+    if (project.profile?.logoAssetId) ids.add(project.profile.logoAssetId)
     project.categories.forEach((category) => category.defaultIconAssetId && ids.add(category.defaultIconAssetId))
     project.items.flatMap(groupEntries).forEach((item) => {
       if (item.imageAssetId) ids.add(item.imageAssetId)
@@ -267,6 +272,8 @@ function App() {
     const target = project?.items.flatMap(groupEntries).find((item) => item.id === (assetTargetItemId ?? selectedItem?.id))
     if (assetSelectionField === 'backgroundAssetId') {
       editor.setBackgroundAsset(assetId)
+    } else if (assetSelectionField === 'profileLogoAssetId') {
+      editor.updateProfile({ logoAssetId: assetId })
     } else if (assetSelectionField === 'categoryIconAssetId') {
       if (editAllCategories) editor.updateAllCategories({ defaultIconAssetId: assetId })
       else if (selectedCategory) editor.updateCategory(selectedCategory.id, { defaultIconAssetId: assetId })
@@ -296,6 +303,13 @@ function App() {
     editor.updateMapSettings({ zones: { ...current, labels: current.labels.map(zone => zone.id === id ? { ...zone, ...patch } : zone) } })
   }
   const selectZone = (zone: Zone) => { setSelectedZoneId(zone.id); setMapFocusRequest({ requestId: ++mapFocusRequestId.current, position: zone.position }) }
+  const profile = projectProfile(project)
+  const saveProfile = ({ name, openingHours, ...shared }: ZooProfileDraft) => {
+    // Name and opening hours belong to the edited language; the main language also keeps the fallback values.
+    const translations = { ...(profile.translations ?? {}), [contentLocale]: { ...(profile.translations?.[contentLocale] ?? {}), name: name.trim(), openingHours } }
+    editor.updateProfile({ ...shared, translations, ...(contentLocale === project.defaultLocale ? { name: name.trim(), openingHours } : {}) })
+    toast('Zooprofil gespeichert')
+  }
   const saveLabel = editor.saveStatus === 'saved' ? 'Gespeichert' : editor.saveStatus === 'saving' ? 'Wird gespeichert …' : 'Ungespeicherte Änderungen'
 
   return (
@@ -315,7 +329,7 @@ function App() {
       }}
     >
       <header className="topbar">
-        <div className="brand"><span className="brand-mark"><img src="/zooweb/icons/paw.png" alt=""/></span><div className="brand-copy"><span>ZooWeb · Karteneditor</span><strong>{project.title}</strong></div></div>
+        <div className="brand"><span className="brand-mark"><img src="/zooweb/icons/paw.png" alt=""/></span><div className="brand-copy"><span>ZooWeb · Karteneditor</span><strong>{projectProfile(project).name}</strong></div></div>
         <div className={`save-state ${editor.saveStatus}`}><i/><span>{saveLabel}</span></div>
         <div className="topbar-tools">
           <label className="topbar-language" title="Sprache der bearbeiteten Inhalte">
@@ -330,8 +344,10 @@ function App() {
           <button className="button topbar-plain" aria-label="Importieren" title="Importieren" onClick={() => importRef.current?.click()}><FileUp size={15}/><span className="optional-label">Importieren</span></button>
           <input ref={importRef} hidden type="file" accept="application/json,.json" onChange={async (event) => { const file = event.target.files?.[0]; if (!file) return; try { await editor.importProjectFile(file); toast('Projekt importiert') } catch (error) { toast(error instanceof Error ? error.message : 'Importfehler', 'error') } event.target.value = '' }}/>
           <button className="button topbar-plain" aria-label="Exportieren" title="Exportieren" onClick={async () => { try { await editor.exportProject() } catch (error) { toast(error instanceof Error ? error.message : 'Exportfehler', 'error') } }}><Download size={15}/><span className="optional-label">Exportieren</span></button>
+          {import.meta.env.DEV && <button className="button topbar-plain" aria-label="Als Startvorlage speichern" title="Aktuelle Karte samt Ressourcen als Startvorlage (public/startup-template.json) speichern" onClick={async () => { try { await editor.saveStartupTemplate(); toast('Startvorlage gespeichert') } catch (error) { toast(error instanceof Error ? error.message : 'Fehler beim Speichern der Startvorlage', 'error') } }}><Save size={15}/><span className="optional-label">Als Startvorlage</span></button>}
           <button className="button topbar-plain" aria-label="Karte" title="Karte" onClick={() => { setAssetSelectionField('backgroundAssetId'); setAssetManagerOpen(true) }}><ImageIcon size={15}/><span className="optional-label">Karte</span></button>
           <button className="button topbar-plain" aria-label="Veranstaltungen" title="Veranstaltungen" onClick={() => setEventManagerOpen(true)}><CalendarDays size={15}/><span className="optional-label">Veranstaltungen</span>{project.events.length > 0 && <em className="topbar-count">{project.events.length}</em>}</button>
+          <button className="button topbar-plain" aria-label="Zooprofil" title="Zooprofil" onClick={() => setProfileOpen(true)}><Building2 size={15}/><span className="optional-label">Zooprofil</span></button>
           <button className="button topbar-plain" aria-label="Ressourcen" title="Ressourcen" onClick={() => { setAssetSelectionField(null); setAssetManagerOpen(true) }}><Archive size={15}/><span className="optional-label">Ressourcen</span></button>
         </div>
         <div className="topbar-actions"><button className="button publish" onClick={async () => { try { const version = await editor.publish(); toast(`Version ${version} wurde veröffentlicht`) } catch (error) { toast(error instanceof Error ? error.message : 'Veröffentlichungsfehler', 'error') } }}><UploadCloud size={16}/>Veröffentlichen<ChevronDown size={12}/></button></div>
@@ -491,6 +507,18 @@ function App() {
           if (!current || current.id !== projectId) throw new Error('Das Projekt wurde inzwischen gewechselt.')
           editor.updateMapSettings({ factIcons: [...(current.mapSettings.factIcons ?? []), { id: asset.id, label }] })
         }} />}
+      {profileOpen && <ZooProfileDialog
+        profile={profile}
+        localized={localizeProfile(profile, contentLocale, project.defaultLocale)}
+        contentLocale={contentLocale}
+        defaultLocale={project.defaultLocale}
+        items={localizedItems}
+        logoUrl={profile.logoAssetId ? editor.assetUrls[profile.logoAssetId] ?? null : null}
+        onSave={saveProfile}
+        onChooseLogo={() => { setAssetSelectionField('profileLogoAssetId'); setAssetManagerOpen(true) }}
+        onRemoveLogo={() => editor.updateProfile({ logoAssetId: null })}
+        onClose={() => setProfileOpen(false)}
+      />}
       <AssetManager
         open={assetManagerOpen}
         assets={assetViews}

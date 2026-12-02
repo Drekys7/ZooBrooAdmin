@@ -17,7 +17,10 @@ import {
   stripItemSubtitleTranslations,
   seedProjectTranslations,
   createId,
+  projectProfile,
+  ZooProfileSchema,
   type MapProject,
+  type ZooProfile,
 } from "../domain";
 
 const RawPositionSchema = z.object({ x: z.number().finite(), y: z.number().finite() });
@@ -147,6 +150,15 @@ export const UpdateProjectLanguagesInputSchema = z.object({
   now: z.string().datetime().optional(),
 });
 
+export const UpdateProfileInputSchema = z.object({
+  patch: z.record(z.string(), z.unknown()).refine((patch) => Object.keys(patch).length > 0, "Patch cannot be empty"),
+  now: z.string().datetime().optional(),
+});
+
+/** Optional profile texts: an empty form field removes the value. */
+const OPTIONAL_PROFILE_TEXT = ["websiteUrl", "ticketsUrl", "imprintUrl", "privacyUrl", "phone", "email", "address", "openingHours"] as const;
+
+export type UpdateProfileInput = { patch: { [K in keyof ZooProfile]?: ZooProfile[K] | "" }; now?: string };
 export type CreateItemInput = z.input<typeof CreateItemInputSchema>;
 export type UpdateItemInput = z.input<typeof UpdateItemInputSchema>;
 export type MoveItemInput = z.input<typeof MoveItemInputSchema>;
@@ -281,8 +293,27 @@ export function deleteItem(projectValue: MapProject, inputValue: DeleteItemInput
     ...project,
     items: project.items.filter((item) => item.id !== input.itemId),
     events: project.events.map((event) => event.relatedItemId === input.itemId ? { ...event, relatedItemId: null, updatedAt: now } : event),
+    profile: withoutEntrance(project.profile, new Set([input.itemId])),
     updatedAt: now,
   });
+}
+
+function withoutEntrance(profile: ZooProfile | undefined, deletedItemIds: ReadonlySet<string>): ZooProfile | undefined {
+  return profile?.mainEntranceItemId && deletedItemIds.has(profile.mainEntranceItemId) ? { ...profile, mainEntranceItemId: null } : profile;
+}
+
+export function updateProfile(projectValue: MapProject, inputValue: UpdateProfileInput): MapProject {
+  const project = checkedProject(projectValue);
+  const input = UpdateProfileInputSchema.parse(inputValue);
+  const next: Record<string, unknown> = { ...projectProfile(project), ...input.patch };
+  for (const key of OPTIONAL_PROFILE_TEXT) {
+    if (typeof next[key] === "string" && !(next[key] as string).trim()) delete next[key];
+  }
+  if (next.mainEntranceItemId === "") next.mainEntranceItemId = null;
+  if (next.logoAssetId === "") next.logoAssetId = null;
+  const profile = ZooProfileSchema.parse(next);
+  if (profile.mainEntranceItemId) requireItem(project, profile.mainEntranceItemId);
+  return finish({ ...project, profile, updatedAt: timestamp(input.now) });
 }
 
 export function createEvent(projectValue: MapProject, inputValue: CreateEventInput): MapProject {
@@ -369,6 +400,7 @@ export function deleteCategory(projectValue: MapProject, inputValue: DeleteCateg
     categories: project.categories.filter((category) => category.id !== input.categoryId),
     items: project.items.filter((item) => item.categoryId !== input.categoryId),
     events: project.events.map((event) => event.relatedItemId && deletedItemIds.has(event.relatedItemId) ? { ...event, relatedItemId: null, updatedAt: now } : event),
+    profile: withoutEntrance(project.profile, deletedItemIds),
     updatedAt: now,
   });
 }

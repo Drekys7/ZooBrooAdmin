@@ -13,6 +13,7 @@ export {
   PublishedMapSettingsSchema,
   PublishedEventRecurrenceSchema,
   PublishedEventSchema,
+  PublishedProfileSchema,
   PublishedZooMapSchema,
   validatePublishedZooMap,
 } from './published-zoo-map'
@@ -32,5 +33,6 @@ export type {
   PublishedMapSettings,
   PublishedEventRecurrence,
   PublishedEvent,
+  PublishedProfile,
   PublishedZooMap,
 } from './published-zoo-map'

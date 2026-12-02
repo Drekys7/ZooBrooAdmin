@@ -15,6 +15,7 @@ import {
   categoryShadowOpacity,
   eventLifecycleStatus,
   stripItemSubtitleTranslations,
+  projectProfile,
   type MapProject,
 } from "../domain";
 import {
@@ -58,8 +59,10 @@ export function buildPublishedSnapshot(
   const backgroundAsset = publishedAsset(project.backgroundAssetId, resolveAssetUrl);
   if (!backgroundAsset) throw new Error("Unable to resolve the project background");
   const publishedClock = new Date(publishedAt);
+  const { logoAssetId, mainEntranceItemId, ...profile } = projectProfile(project);
 
   return PublishedZooMapSchema.parse({
+    profile: { ...profile, logo: publishedAsset(logoAssetId, resolveAssetUrl), mainEntranceItemId: mainEntranceItemId ?? null },
     schemaVersion: project.schemaVersion,
     projectId: project.id,
     version,

@@ -13,7 +13,7 @@ export async function resetTestRelease(database: ZooMapLocalDatabase): Promise<v
   const template = StartupTemplateSchema.parse(await response.json())
   const assetIds = new Set(template.assets.map(entry => entry.asset.id))
   if (assetIds.size !== template.assets.length) throw new Error('Doppelte Ressourcen in der Testkarte.')
-  const references = [template.project.backgroundAssetId,
+  const references = [template.project.backgroundAssetId, template.project.profile?.logoAssetId,
     ...template.project.categories.map(category => category.defaultIconAssetId),
     ...template.project.items.flatMap(item => [item, ...(item.members ?? [])]).flatMap(item => [
       item.iconAssetId, item.imageAssetId, ...(item.imageAssetIds ?? []), ...item.facts.map(fact => fact.iconAssetId),

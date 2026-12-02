@@ -18,6 +18,7 @@ export const OperationTypeSchema = z.enum([
   "setBackgroundColor",
   "updateMapSettings",
   "updateProject",
+  "updateProfile",
   "publishProject",
   "importProject",
   "undo",

@@ -73,12 +73,12 @@ it('upgrades the previous release through the application and preserves edits on
  await db.projectMigrations.put({id:'test-release-reset:2026-09-20-chrome-baseline-v2',project:old,assets:[],createdAt:old.createdAt})
  const application=createLocalApplication(db.name)
  try {
-  await application.migrateMapMarkers()
+  await application.prepareLocalData()
   expect(await db.projects.toArray()).toEqual([template.project])
   const edited=structuredClone(template.project)
   edited.items.find(item=>item.id==='map128-aquarium')!.facts[1].value='Later lifespan edit'
   await db.projects.put(edited)
-  await application.migrateMapMarkers()
+  await application.prepareLocalData()
   expect(await db.projects.get(edited.id)).toEqual(edited)
   expect(fetch).toHaveBeenCalledTimes(1)
  } finally {application.close()}

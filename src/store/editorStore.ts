@@ -19,7 +19,9 @@ import {
   updateItem,
   updateMapSettings,
   updateProjectLanguages,
+  updateProfile,
   type CreateEventInput,
+  type UpdateProfileInput,
   type OperationRecord,
   type OperationType,
 } from '../application'
@@ -85,6 +87,8 @@ interface EditorState {
   removeFactIcon: (id: string) => void
   updateMapSettings: (patch: Partial<MapSettings>) => void
   updateProjectLanguages: (defaultLocale: string, enabledLocales: string[]) => void
+  /** Throws on invalid input so dialogs can show the problem in place. */
+  updateProfile: (patch: UpdateProfileInput['patch']) => void
   importProjectFile: (file: File) => Promise<void>
   exportProject: () => Promise<void>
   saveStartupTemplate: () => Promise<void>
@@ -96,49 +100,8 @@ const history = new CommandHistory(150)
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 let initialized = false
 
-const legacyBackground = {
-  id: '3d21d264-6909-4d31-bf66-9202f77027fc',
-  width: 1672,
-  height: 941,
-} as const
-
-const currentBackground = {
-  url: '/zoo-maps/zoo-map-cartoon-1-reference-zone-colors-realesrgan-4x-v40.jpg',
-  name: 'zoo-map-clean-reference-colors-5016.jpg',
-  width: 5016,
-  height: 5016,
-} as const
-
-async function migrateLegacyBackground(project: MapProject): Promise<MapProject> {
-  if (
-    project.id !== 'zooweb-main'
-    || project.backgroundAssetId !== legacyBackground.id
-    || project.backgroundWidth !== legacyBackground.width
-    || project.backgroundHeight !== legacyBackground.height
-  ) return project
-
-  const response = await fetch(currentBackground.url, { cache: 'no-store' })
-  if (!response.ok) throw new Error('Die aktuelle Hintergrundkarte konnte nicht geladen werden.')
-  const blob = await response.blob()
-  await container.assetRepository.delete(legacyBackground.id)
-  await container.assetRepository.put({
-    id: legacyBackground.id,
-    blob,
-    name: currentBackground.name,
-    mimeType: 'image/jpeg',
-    kind: 'background',
-    width: currentBackground.width,
-    height: currentBackground.height,
-  })
-
-  return setBackground(project, {
-    assetId: legacyBackground.id,
-    width: currentBackground.width,
-    height: currentBackground.height,
-  })
-}
-
-const demoCategories: Array<Omit<MapCategory, 'sortOrder'>> = [
+// Product defaults for a brand-new zoo: generic categories and icons only, no zoo content.
+const defaultCategories: Array<Omit<MapCategory, 'sortOrder'>> = [
   { id: 'animals', name: 'Tiere', type: 'animal', color: '#4F8F64', defaultIconAssetId: 'zooweb-icon-paw', visible: true },
   { id: 'restaurants', name: 'Gastronomie', type: 'restaurant', color: '#2F7D59', defaultIconAssetId: 'zooweb-icon-restaurant', visible: true },
   { id: 'restrooms', name: 'Toiletten', type: 'restroom', color: '#2F79A8', defaultIconAssetId: 'zooweb-icon-restroom', visible: true },
@@ -146,82 +109,25 @@ const demoCategories: Array<Omit<MapCategory, 'sortOrder'>> = [
   { id: 'entrances', name: 'Ein- und Ausgänge', type: 'entrance', color: '#5D6F7B', defaultIconAssetId: 'zooweb-icon-entrance', visible: true },
 ]
 
-type DemoItemSeed = {
-  id: string
-  categoryId: string
-  title: string
-  subtitle: string
-  description: string
-  iconAssetId: string
-  x: number
-  y: number
-  facts?: Array<{ id: string; label: string; value: string; iconAssetId: string }>
-}
-
-const animalFacts = (id: string, region: string, lifespan: string, weight: string, food: string) => [
-  { id: `${id}-region`, label: 'Region', value: region, iconAssetId: 'zooweb-fact-region' },
-  { id: `${id}-lifespan`, label: 'Lebensdauer', value: lifespan, iconAssetId: 'zooweb-fact-lifespan' },
-  { id: `${id}-weight`, label: 'Gewicht', value: weight, iconAssetId: 'zooweb-fact-weight' },
-  { id: `${id}-food`, label: 'Nahrung', value: food, iconAssetId: 'zooweb-fact-food' },
+const builtinIcons: Array<{ id: string; url: string; name: string }> = [
+  ...['paw', 'restaurant', 'restroom', 'souvenir', 'entrance'].map((name) => ({ id: `zooweb-icon-${name}`, url: `/zooweb/icons/${name}.png`, name: `${name}.png` })),
+  ...['region', 'lifespan', 'weight', 'food'].map((name) => ({ id: `zooweb-fact-${name}`, url: `/zooweb/facts/${name === 'food' ? 'food-type' : name}.png`, name: `${name}.png` })),
 ]
 
-const demoItems: DemoItemSeed[] = [
-  { id: 'antelope', categoryId: 'animals', title: 'Antilope', subtitle: 'Schneller Savannenbewohner', description: 'Antilopen leben in offenen Landschaften und reagieren sehr früh auf Veränderungen in ihrer Umgebung.', iconAssetId: 'zooweb-animal-antelope', x: .18, y: .22, facts: animalFacts('antelope', 'Afrika', '10–20 Jahre', '40–80 kg', 'Gräser und Blätter') },
-  { id: 'arctic-fox', categoryId: 'animals', title: 'Polarfuchs', subtitle: 'Arktischer Jäger', description: 'Der Polarfuchs ist mit seinem dichten Fell hervorragend an kalte Klimazonen angepasst.', iconAssetId: 'zooweb-animal-arctic-fox', x: .32, y: .18, facts: animalFacts('arctic-fox', 'Arktis', '3–6 Jahre', '3–8 kg', 'Kleintiere') },
-  { id: 'porcupine', categoryId: 'animals', title: 'Stachelschwein', subtitle: 'Nachtaktiver Nager', description: 'Seine kräftigen Stacheln dienen als wirksamer Schutz, während es nachts auf Nahrungssuche geht.', iconAssetId: 'zooweb-animal-porcupine', x: .46, y: .28, facts: animalFacts('porcupine', 'Afrika und Asien', '12–15 Jahre', '10–27 kg', 'Wurzeln und Rinde') },
-  { id: 'raccoon', categoryId: 'animals', title: 'Waschbär', subtitle: 'Geschickter Allesfresser', description: 'Waschbären sind neugierig und untersuchen ihre Umgebung mit sehr empfindlichen Vorderpfoten.', iconAssetId: 'zooweb-animal-raccoon', x: .74, y: .32, facts: animalFacts('raccoon', 'Nordamerika', '2–5 Jahre', '4–9 kg', 'Allesfresser') },
-  { id: 'boar', categoryId: 'animals', title: 'Wildschwein', subtitle: 'Robuster Waldbewohner', description: 'Wildschweine erkunden den Boden gemeinsam auf der Suche nach Wurzeln, Insekten und Samen.', iconAssetId: 'zooweb-animal-boar', x: .20, y: .46, facts: animalFacts('boar', 'Europa und Asien', '10–15 Jahre', '50–120 kg', 'Wurzeln und Samen') },
-  { id: 'bear', categoryId: 'animals', title: 'Bär', subtitle: 'Kraftvoller Allesfresser', description: 'Bären passen ihre Aktivität und Nahrungssuche an die Jahreszeit an.', iconAssetId: 'zooweb-animal-bear', x: .36, y: .52, facts: animalFacts('bear', 'Europa und Asien', '20–30 Jahre', '80–300 kg', 'Fisch und Beeren') },
-  { id: 'rhino', categoryId: 'animals', title: 'Nashorn', subtitle: 'Großer Pflanzenfresser', description: 'Nashörner nutzen feste Wege zwischen Futter-, Wasser- und Ruheplätzen.', iconAssetId: 'zooweb-animal-rhino', x: .68, y: .54, facts: animalFacts('rhino', 'Afrika und Asien', '35–50 Jahre', '900–2300 kg', 'Gras und Zweige') },
-  { id: 'deer', categoryId: 'animals', title: 'Hirsch', subtitle: 'Aufmerksamer Wiederkäuer', description: 'Hirsche bewegen sich aufmerksam durch ihr Umfeld und orientieren sich an ihrer Gruppe.', iconAssetId: 'zooweb-animal-deer', x: .82, y: .64, facts: animalFacts('deer', 'Europa und Asien', '10–20 Jahre', '70–200 kg', 'Kräuter und Blätter') },
-  { id: 'lynx', categoryId: 'animals', title: 'Luchs', subtitle: 'Leiser Jäger', description: 'Der Luchs ist eine heimliche Katze mit starken Hinterbeinen und scharfen Sinnen.', iconAssetId: 'zooweb-animal-lynx', x: .30, y: .74, facts: animalFacts('lynx', 'Europa und Asien', '10–15 Jahre', '18–30 kg', 'Kleinsäuger') },
-  { id: 'elephant', categoryId: 'animals', title: 'Elefant', subtitle: 'Sozialer Riese', description: 'Elefanten leben in stabilen Familienverbänden und kommunizieren über Berührung, Laute und Vibrationen.', iconAssetId: 'zooweb-animal-elephant', x: .58, y: .78, facts: animalFacts('elephant', 'Afrika und Asien', '60–70 Jahre', '2500–6000 kg', 'Heu und Obst') },
-  { id: 'restaurant-1', categoryId: 'restaurants', title: 'Restaurant 1', subtitle: 'Essen & Trinken', description: 'Speisen, Getränke und eine Pause während des Zoobesuchs.', iconAssetId: 'zooweb-icon-restaurant', x: .62, y: .20 },
-  { id: 'restroom-1', categoryId: 'restrooms', title: 'WC 1', subtitle: 'Toiletten', description: 'Öffentliche Toiletten für Besucherinnen und Besucher.', iconAssetId: 'zooweb-icon-restroom', x: .52, y: .60 },
-  { id: 'souvenir-1', categoryId: 'souvenirs', title: 'Souvenirshop 1', subtitle: 'Geschenke & Andenken', description: 'Souvenirs und kleine Erinnerungen an den Zoobesuch.', iconAssetId: 'zooweb-icon-souvenir', x: .58, y: .78 },
-  { id: 'entrance-1', categoryId: 'entrances', title: 'Eingang/Ausgang 1', subtitle: 'Ein- und Ausgang', description: 'Zugang zum Zoo und Ausgang vom Gelände.', iconAssetId: 'zooweb-icon-entrance', x: .40, y: .12 },
-]
-
-function buildDemoProject(): MapProject {
-  let project = createEmptyProject({ id: 'zooweb-main', title: 'Zoo Osnabrück – Interaktive Karte' })
-  for (const [sortOrder, category] of demoCategories.entries()) project = createCategory(project, { ...category, sortOrder })
-  project = setBackground(project, { assetId: 'zooweb-map', width: 3427, height: 2038 })
-  for (const item of demoItems) {
-    project = createItem(project, {
-      id: item.id,
-      categoryId: item.categoryId,
-      title: item.title,
-      subtitle: item.subtitle,
-      description: item.description,
-      iconAssetId: item.iconAssetId,
-      imageAssetId: item.categoryId === 'animals' ? 'zooweb-animal-preview' : null,
-      imageAssetIds: item.categoryId === 'animals' ? ['zooweb-animal-preview'] : [],
-      position: { x: item.x, y: item.y },
-      facts: item.facts ?? [],
-      visible: true,
-    })
-  }
-  return project
-}
-
-const builtinAssets: Array<{ id: string; url: string; name: string; kind: Asset['kind']; width: number; height: number }> = [
-  { id: 'zooweb-map', url: '/zooweb/map.png', name: 'Zoo Osnabrück – Lageplan.png', kind: 'background', width: 3427, height: 2038 },
-  { id: 'zooweb-animal-preview', url: '/zooweb/animal-preview.jpg', name: 'Tierporträt.jpg', kind: 'image', width: 1200, height: 1500 },
-  ...['paw', 'restaurant', 'restroom', 'souvenir', 'entrance'].map((name) => ({ id: `zooweb-icon-${name}`, url: `/zooweb/icons/${name}.png`, name: `${name}.png`, kind: 'icon' as const, width: 512, height: 512 })),
-  ...Object.entries({ antelope: [627, 627], 'arctic-fox': [836, 471], porcupine: [859, 458], raccoon: [789, 499], boar: [766, 514], bear: [790, 498], rhino: [770, 511], deer: [622, 633], lynx: [676, 582], elephant: [716, 550] }).map(([name, [width, height]]) => ({ id: `zooweb-animal-${name}`, url: `/zooweb/animals/${name}.png`, name: `${name}.png`, kind: 'icon' as const, width, height })),
-  ...['region', 'lifespan', 'weight', 'food'].map((name) => ({ id: `zooweb-fact-${name}`, url: `/zooweb/facts/${name === 'food' ? 'food-type' : name}.png`, name: `${name}.png`, kind: 'icon' as const, width: 512, height: 512 })),
-]
-
-async function ensureBuiltinAssets() {
-  for (const asset of builtinAssets) {
-    const existing = await container.assetRepository.get(asset.id)
-    if (existing?.asset.width === asset.width && existing.asset.height === asset.height) continue
-    if (existing) await container.assetRepository.delete(asset.id)
-    const response = await fetch(asset.url)
-    if (!response.ok) throw new Error(`Asset konnte nicht geladen werden: ${asset.name}`)
+async function ensureBuiltinIcons() {
+  for (const icon of builtinIcons) {
+    if (await container.assetRepository.get(icon.id)) continue
+    const response = await fetch(icon.url)
+    if (!response.ok) throw new Error(`Symbol konnte nicht geladen werden: ${icon.name}`)
     const blob = await response.blob()
-    await container.assetRepository.put({ id: asset.id, blob, name: asset.name, mimeType: blob.type, kind: asset.kind, width: asset.width, height: asset.height })
+    await container.assetRepository.put({ id: icon.id, blob, name: icon.name, mimeType: blob.type, kind: 'icon', width: 512, height: 512 })
   }
+}
+
+function buildDefaultProject(): MapProject {
+  let project = createEmptyProject()
+  for (const [sortOrder, category] of defaultCategories.entries()) project = createCategory(project, { ...category, sortOrder })
+  return project
 }
 
 async function imageDimensions(blob: Blob): Promise<{ width: number | null; height: number | null }> {
@@ -322,31 +228,18 @@ export const useEditorStore = create<EditorState>((set, get) => {
       if (initialized) return
       initialized = true
       try {
-        await container.migrateMapMarkers()
+        await container.prepareLocalData()
         let projects = await container.contentRepository.list()
         if (projects.length === 0) {
-          let project = await loadStartupTemplate(container.assetRepository)
-          if (!project) {
-            await ensureBuiltinAssets()
-            project = buildDemoProject()
+          let template = await loadStartupTemplate(container.assetRepository)
+          if (!template) {
+            await ensureBuiltinIcons()
+            template = buildDefaultProject()
           }
-          await container.contentRepository.save(project)
-          await container.migrateMapMarkers()
-          project = await container.contentRepository.get(project.id) ?? project
-          projects = [project]
+          projects = [template]
         }
-        let project = seedProjectTranslations(projects.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0])
-        project = await migrateLegacyBackground(project)
+        const project = seedProjectTranslations(projects.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0])
         await container.contentRepository.save(project)
-        if (project.id === 'zooweb-main' && project.backgroundAssetId === 'builtin-zoo-map') {
-          await ensureBuiltinAssets()
-          project = buildDemoProject()
-          await container.contentRepository.save(project)
-          projects = projects.map((entry) => entry.id === project.id ? project : entry)
-        }
-        if (projects.every((entry) => entry.backgroundAssetId !== 'builtin-zoo-map')) {
-          await container.assetRepository.delete('builtin-zoo-map')
-        }
         const assets = await container.assetRepository.list()
         const assetUrls = await loadAssetUrls(assets)
         const latest = await container.publishRepository.getLatest(project.id)
@@ -476,7 +369,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
       const project = get().project
       if (!project) return
       const used = project.backgroundAssetId === id || project.categories.some((category) => category.defaultIconAssetId === id) || project.items.some((item) => [item, ...(item.members ?? [])].some((entry) => entry.iconAssetId === id || entry.imageAssetId === id || entry.imageAssetIds?.includes(id) || entry.facts.some((fact) => fact.iconAssetId === id)))
-      if (used || project.mapSettings.factIcons?.some(icon => icon.id === id) || [project.mapSettings.typography, project.mapSettings.zones?.typography].some(font => font?.regularAssetId === id || font?.boldAssetId === id)) throw new Error('Diese Ressource wird vom Projekt verwendet')
+      if (used || project.profile?.logoAssetId === id || project.mapSettings.factIcons?.some(icon => icon.id === id) || [project.mapSettings.typography, project.mapSettings.zones?.typography].some(font => font?.regularAssetId === id || font?.boldAssetId === id)) throw new Error('Diese Ressource wird vom Projekt verwendet')
       await container.assetRepository.delete(id)
       const url = get().assetUrls[id]
       if (url) URL.revokeObjectURL(url)
@@ -517,6 +410,12 @@ export const useEditorStore = create<EditorState>((set, get) => {
       get().project?.id ?? 'project',
       (project) => updateProjectLanguages(project, { defaultLocale, enabledLocales }),
     ),
+    updateProfile: (patch) => {
+      const project = get().project
+      if (!project) return
+      updateProfile(project, { patch })
+      commit('updateProfile', 'project', project.id, (current) => updateProfile(current, { patch }))
+    },
     importProjectFile: async (file) => {
       const project = await importWithFonts(await file.text(), container.assetRepository)
       const assets = await container.assetRepository.list()

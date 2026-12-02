@@ -9,7 +9,8 @@ export type ApplicationContainer = {
   contentRepository: ContentRepository;
   assetRepository: AssetRepository;
   publishRepository: PublishRepository;
-  migrateMapMarkers(): Promise<void>;
+  /** Brings the local database to the current test release. Must run before reading projects. */
+  prepareLocalData(): Promise<void>;
   close(): void;
 };
 
@@ -19,10 +20,7 @@ export function createLocalApplication(databaseName?: string): ApplicationContai
     contentRepository: new LocalContentRepository(database),
     assetRepository: new LocalAssetRepository(database),
     publishRepository: new LocalPublishRepository(database),
-    migrateMapMarkers: async () => {
-      // The current complete template supersedes all incremental test-data migrations.
-      await resetTestRelease(database);
-    },
+    prepareLocalData: () => resetTestRelease(database),
     close: () => database.close(),
   };
 }
