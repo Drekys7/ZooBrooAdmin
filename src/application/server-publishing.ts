@@ -7,11 +7,13 @@ import { ZooIdSchema } from "./zoo-id";
  * Storage, readable by everyone (storage.rules), written only by the function:
  *
  *   zoos/{zooId}/published/manifest.json                      pointer to the live version (no-cache)
- *   zoos/{zooId}/published/versions/{version}/map.json        PublishedZooMap of that version
+ *   zoos/{zooId}/published/versions/{version}/map-{sha}.json  PublishedZooMap of that version
  *   zoos/{zooId}/published/media/{draft upload path}           copies of the used draft files
  *   zoos/{zooId}/published/rasters/{rasterId}/…               preview.jpg and {z}/{x}/{y}.webp tiles
  *
- * Everything except the manifest is immutable: a draft upload path never gets new bytes, and a raster
+ *   maps/{slug}/manifest.json                                 the same manifest, found by the public address /{slug}
+ *
+ * Everything except the manifests is immutable: a draft upload path never gets new bytes, and a raster
  * id is the hash of the background file. So a new version only copies files that are new.
  *
  * Firestore, written only by the function:
@@ -48,7 +50,13 @@ export function rasterZoomOffset(width: number, height: number): number {
 
 export const publishedRoot = (zooId: string) => `zoos/${zooId}/published`;
 export const manifestPath = (zooId: string) => `${publishedRoot(zooId)}/manifest.json`;
-export const contractPath = (zooId: string, version: number) => `${publishedRoot(zooId)}/versions/${version}/map.json`;
+/** Lets the visitor map find a zoo by its address with one request, without Firestore. */
+export const slugManifestPath = (slug: string) => `maps/${slug}/manifest.json`;
+/**
+ * The file name carries the content hash: a URL never gets other bytes, even if version numbers
+ * start again (zoo deleted and created anew with the same id), so "immutable" caching stays safe.
+ */
+export const contractPath = (zooId: string, version: number, sha256: string) => `${publishedRoot(zooId)}/versions/${version}/map-${sha256.slice(0, 20)}.json`;
 export const rasterFolder = (zooId: string, rasterId: string) => `${publishedRoot(zooId)}/rasters/${rasterId}`;
 
 /** Published copy of a draft file; refuses paths outside the zoo's own draft folder. */

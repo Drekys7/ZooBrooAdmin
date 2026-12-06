@@ -34,6 +34,8 @@ describe("createZoo", () => {
   it("validates the input", async () => {
     await expect(createZoo(services, platform, { ...zooInput, zooId: "Zoo Nord" })).rejects.toMatchObject({ code: "invalid-argument" });
     await expect(createZoo(services, platform, { ...zooInput, slug: "a/b" })).rejects.toMatchObject({ code: "invalid-argument" });
+    // Paths the visitor map serves itself can never be a zoo address.
+    await expect(createZoo(services, platform, { ...zooInput, slug: "data" })).rejects.toMatchObject({ code: "invalid-argument", message: expect.stringContaining("reserviert") });
     await expect(createZoo(services, platform, { ...zooInput, ownerEmail: "keine-mail" })).rejects.toMatchObject({ code: "invalid-argument" });
     await expect(createZoo(services, platform, { ...zooInput, name: "  " })).rejects.toMatchObject({ code: "invalid-argument" });
   });

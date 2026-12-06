@@ -50,7 +50,7 @@ async function uploadAsset(id: string, bytes: Buffer, width: number, height: num
 
 async function clear() {
   await fetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${PROJECT_ID}/databases/(default)/documents`, { method: "DELETE", headers: { Authorization: "Bearer owner" } });
-  await bucket.deleteFiles({ prefix: "zoos/" }).catch(() => undefined);
+  for (const prefix of ["zoos/", "maps/"]) await bucket.deleteFiles({ prefix }).catch(() => undefined);
 }
 
 async function readJson(path: string) {
@@ -99,7 +99,8 @@ describe("publishMap", () => {
 
   it("publishes snapshot, media, tiles and manifest, all publicly downloadable", async () => {
     const result = await publishMap(services, as("editor"), input);
-    expect(result).toMatchObject({ projectId: "main", version: 1, publishedAt: NOW, contractPath: "zoos/zoo-nord/published/versions/1/map.json" });
+    expect(result).toMatchObject({ projectId: "main", version: 1, publishedAt: NOW });
+    expect(result.contractPath).toBe(`zoos/zoo-nord/published/versions/1/map-${result.sha256.slice(0, 20)}.json`);
 
     const { text, json } = await readJson(result.contractPath);
     expect(createHash("sha256").update(text).digest("hex")).toBe(result.sha256);
@@ -114,6 +115,9 @@ describe("publishMap", () => {
     expect(manifest.raster).toMatchObject({ sourceAssetId: "background", tileSize: 512, minNativeZoom: -2, maxNativeZoom: 0, zoomOffset: 2 });
     expect(manifest.raster.tileUrl).toMatch(/%2F\{z\}%2F\{x\}%2F\{y\}\.webp\?alt=media$/);
     expect((await services.db.doc("publicMaps/zoo-nord").get()).data()).toEqual({ ...manifest, slug: "testzoo-nord" });
+    // The visitor map finds the zoo by its address.
+    expect((await readJson("maps/testzoo-nord/manifest.json")).json).toEqual(manifest);
+    expect((await fetch(`${storageApi}${encodeURIComponent("maps/testzoo-nord/manifest.json")}?alt=media`)).status).toBe(200);
     expect((await services.db.doc("zoos/zoo-nord").get()).data()).toMatchObject({ currentVersion: 1, currentChecksum: result.sha256, publishedAt: NOW });
     expect((await services.db.doc("zoos/zoo-nord/publications/1").get()).data()).toMatchObject({ projectId: "main", version: 1, publishedBy: "editor", draftRevision: 3 });
 
@@ -140,6 +144,7 @@ describe("publishMap", () => {
     expect([first.version, second.version]).toEqual([1, 2]);
     const manifest = (await readJson("zoos/zoo-nord/published/manifest.json")).json;
     expect(manifest).toMatchObject({ version: 2, sha256: second.sha256 });
+    expect((await readJson("maps/testzoo-nord/manifest.json")).json).toEqual(manifest);
     expect(manifest.raster.previewUrl).toBe(preview);
     const [mediaAfter] = await bucket.file("zoos/zoo-nord/published/media/background/abcd1234-background.png").getMetadata();
     expect(mediaAfter.generation).toBe(mediaBefore.generation);

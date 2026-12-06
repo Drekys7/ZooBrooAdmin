@@ -73,4 +73,16 @@ describe("Storage: veröffentlichte Dateien", () => {
       await assertFails(deleteObject(ref(storage, published("zoo-a"))));
     }
   });
+
+  it("include the manifest by address, which nobody but the server writes", async () => {
+    await environment.withSecurityRulesDisabled(async (context) => {
+      await uploadBytes(ref(context.storage(BUCKET), "maps/zoo-a/manifest.json"), bytes(), { contentType: "application/json" });
+    });
+    await assertSucceeds(getBytes(ref(anonymous(), "maps/zoo-a/manifest.json")));
+    await assertFails(getBytes(ref(anonymous(), "maps/zoo-a/other.json")));
+    for (const storage of [as(users.ownerA.uid), anonymous()]) {
+      await assertFails(uploadBytes(ref(storage, "maps/zoo-a/manifest.json"), bytes(), { contentType: "application/json" }));
+      await assertFails(uploadBytes(ref(storage, "maps/neu/manifest.json"), bytes(), { contentType: "application/json" }));
+    }
+  });
 });

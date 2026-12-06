@@ -44,5 +44,11 @@ service firebase.storage {
       allow read: if true;
       allow write: if false;
     }
+
+    // Manifest der Live-Version unter der öffentlichen Adresse /{slug} (Besucherkarte).
+    match /maps/{slug}/manifest.json {
+      allow read: if true;
+      allow write: if false;
+    }
   }
 }

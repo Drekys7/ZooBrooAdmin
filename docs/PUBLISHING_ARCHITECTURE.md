@@ -112,7 +112,8 @@ Mitgliedschaften und Zoo-Rollen liegen in `members/{userId}`. Custom Claims werd
 zoos/{zooId}/draft-assets/{assetId}/{upload}-{fileName}
 
 zoos/{zooId}/published/manifest.json                        Zeiger auf die Live-Version (no-cache)
-zoos/{zooId}/published/versions/{version}/map.json          PublishedZooMap
+zoos/{zooId}/published/versions/{version}/map-{sha}.json    PublishedZooMap (Prüfsumme im Namen)
+maps/{slug}/manifest.json                                   dasselbe Manifest unter der öffentlichen Adresse /{slug}
 zoos/{zooId}/published/media/{assetId}/{upload}-{fileName}  Kopie der verwendeten Entwurfsdatei
 zoos/{zooId}/published/rasters/{rasterId}/preview.jpg       Vorschau der Karte
 zoos/{zooId}/published/rasters/{rasterId}/{z}/{x}/{y}.webp  Kacheln (512 px)

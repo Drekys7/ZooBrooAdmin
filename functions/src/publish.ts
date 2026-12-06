@@ -12,9 +12,11 @@ import {
   PublishMapInputSchema,
   RASTER_TILE_SIZE,
   rasterFolder,
+  slugManifestPath,
   storageDownloadUrl,
   type PublishMapResult,
 } from "../../src/application/server-publishing";
+import { ZooSlugSchema } from "../../src/application/zoo-admin";
 import type { MapProject } from "../../src/domain/models";
 import { assembleDraft, DRAFT_PARTS, documentId, draftRevisionOf, type DraftPart } from "../../src/infrastructure/firebase/draft-document";
 import { memberRole, parse, signedIn, type Caller, type Services } from "./handlers";
@@ -22,6 +24,7 @@ import { cutRaster, runLimited } from "./raster";
 
 const PUBLISHER_ROLES = new Set(["owner", "admin", "editor"]);
 const IMMUTABLE = "public, max-age=31536000, immutable";
+const NO_CACHE = "no-cache, max-age=0";
 
 const sha256 = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
 
@@ -138,7 +141,7 @@ export async function publishMap(services: Services, caller: Caller, data: unkno
   const snapshot = buildPublishedSnapshot(project, version, publishedAt, (assetId) => url(media.get(assetId)!));
   const text = JSON.stringify(snapshot);
   const checksum = sha256(text);
-  const contract = contractPath(input.zooId, version);
+  const contract = contractPath(input.zooId, version, checksum);
   await save(bucket, contract, text, "application/json");
 
   const manifest = {
@@ -173,11 +176,13 @@ export async function publishMap(services: Services, caller: Caller, data: unkno
     }
   });
   // manifest.json mirrors publicMaps/{zooId}; written from the live record, so the newest wins.
+  // The copy under maps/{slug}/ is how the visitor map finds the zoo by its address.
   const live = (await publicRef.get()).data();
   if (live) {
-    const { slug: _slug, ...file } = live;
-    void _slug;
-    await save(bucket, manifestPath(input.zooId), JSON.stringify(file), "application/json", "no-cache, max-age=0");
+    const { slug, ...file } = live;
+    const text = JSON.stringify(file);
+    await save(bucket, manifestPath(input.zooId), text, "application/json", NO_CACHE);
+    if (typeof slug === "string" && ZooSlugSchema.safeParse(slug).success) await save(bucket, slugManifestPath(slug), text, "application/json", NO_CACHE);
   }
   return { projectId: project.id, version, publishedAt, contractPath: contract, sha256: checksum };
 }

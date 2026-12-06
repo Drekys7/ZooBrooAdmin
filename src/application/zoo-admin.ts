@@ -7,10 +7,17 @@ import { ZooIdSchema } from "./zoo-id";
  * Cloud Functions, which bundle this file, so both validate exactly the same input.
  */
 
+/**
+ * First path segments the visitor map uses itself (static files, the PWA, later routes); a zoo
+ * with such an address would be unreachable. Keep in sync with the visitor client.
+ */
+export const RESERVED_SLUGS = ["admin", "api", "app", "assets", "data", "index", "manifest", "pwa", "static", "sw", "workbox"] as const;
+
 /** Public address part: https://<host>/<slug>. Fixed before QR codes are printed. */
 export const ZooSlugSchema = z
   .string()
-  .regex(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/, "Ungültige Adresse: nur a–z, 0–9 und Bindestriche, höchstens 63 Zeichen.");
+  .regex(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/, "Ungültige Adresse: nur a–z, 0–9 und Bindestriche, höchstens 63 Zeichen.")
+  .refine((slug) => !(RESERVED_SLUGS as readonly string[]).includes(slug), "Diese Adresse ist reserviert. Bitte eine andere wählen.");
 
 export const EmailSchema = z.string().trim().toLowerCase().email("Bitte eine gültige E-Mail-Adresse eingeben.");
 
