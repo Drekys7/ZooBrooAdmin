@@ -27,6 +27,15 @@ describe("local repositories", () => {
     expect(await database.projects.get("existing")).toEqual(project);
   });
 
+  // Firebase refuses files without an image or font type (storage rules); the local store keeps them.
+  it("stores a file without type under a generic MIME type", async () => {
+    const zoo = createLocalZoo(`mime-${crypto.randomUUID()}`);
+    closables.push(zoo);
+    const asset = await zoo.assetRepository.put({ name: "data.bin", kind: "font", blob: new Blob([new Uint8Array([1])]) });
+    expect(asset).toMatchObject({ mimeType: "application/octet-stream", width: null, height: null });
+    expect((await zoo.assetRepository.get(asset.id))?.asset).toEqual(asset);
+  });
+
   it("returns the same repositories for the same zoo", () => {
     const application = createLocalApplication(`same-${crypto.randomUUID()}`);
     closables.push(application);

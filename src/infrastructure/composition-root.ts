@@ -60,8 +60,9 @@ export const createApplicationContainer = createLocalApplication;
 type Env = Record<string, string | boolean | undefined>;
 
 /**
- * `local` (default): no sign-in, one local zoo. `firebase`: sign-in and zoo selection via Firebase
- * (`VITE_BACKEND=firebase`, see `.env.example`). Map content stays local per zoo until step 5.
+ * `local` (default): no sign-in, one local zoo. `firebase`: sign-in, zoo selection and the draft
+ * (content and media) in Firebase (`VITE_BACKEND=firebase`, see `.env.example`). Publications stay
+ * in the browser per zoo until the server-side publish function exists (step 6).
  */
 export type BackendMode = "local" | "firebase";
 
@@ -69,7 +70,13 @@ export function backendMode(env: Env = import.meta.env): BackendMode {
   return env.VITE_BACKEND === "firebase" ? "firebase" : "local";
 }
 
-export type SessionServices = { auth: AuthService; memberships: MembershipRepository; admin: ZooAdminService };
+export type SessionServices = {
+  auth: AuthService;
+  memberships: MembershipRepository;
+  admin: ZooAdminService;
+  /** Repositories of the zoos the signed-in user may open. */
+  repositories: ZooRepositoryFactory;
+};
 
 /** Loads the Firebase SDK only when it is needed, so the local mode does not ship it. */
 export async function createSessionServices(env: Env = import.meta.env): Promise<SessionServices> {
@@ -77,5 +84,6 @@ export async function createSessionServices(env: Env = import.meta.env): Promise
     import("./firebase/firebase-settings"),
     import("./firebase/firebase-session"),
   ]);
-  return createFirebaseSession(readFirebaseSettings(env));
+  const publications = createLocalApplication();
+  return createFirebaseSession(readFirebaseSettings(env), (zooId) => publications.forZoo(zooId).publishRepository);
 }

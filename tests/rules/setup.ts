@@ -34,7 +34,9 @@ export async function seedFirestore(environment: RulesTestEnvironment) {
     const db = context.firestore();
     for (const zooId of ["zoo-a", "zoo-b"]) {
       await setDoc(doc(db, "zoos", zooId), { name: `Zoo ${zooId}`, slug: zooId, subscriptionStatus: "pilot" });
-      await setDoc(doc(db, "zoos", zooId, "items", "lion"), { title: "Löwe" });
+      await setDoc(doc(db, "zoos", zooId, "maps", "main"), { id: "main", title: "Karte", draftRevision: 1 });
+      await setDoc(doc(db, "zoos", zooId, "maps", "main", "items", "lion"), { id: "lion", title: "Löwe" });
+      await setDoc(doc(db, "zoos", zooId, "assets", "logo"), { id: "logo", storagePath: `zoos/${zooId}/draft-assets/logo/a-logo.png` });
       await setDoc(doc(db, "zoos", zooId, "secrets", "x"), { value: 1 });
       await setDoc(doc(db, "zoos", zooId, "publications", "1"), { version: 1 });
       await setDoc(doc(db, "publicMaps", zooId), { zooId, currentVersion: 1 });

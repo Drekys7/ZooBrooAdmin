@@ -19,6 +19,7 @@ import { ALL_CATEGORIES_ID, LeftSidebar } from './components/LeftSidebar'
 import { MapCanvas, type MapFocusRequest } from './components/MapCanvas'
 import { ToastRegion, type ToastData } from './components/Toast'
 import { useEditorStore } from './store/editorStore'
+import { useSessionStore } from './store/sessionStore'
 import { useColorEditHistory } from './hooks/useColorEditHistory'
 import { localizeCategory, localizeEvent, localizeFact, localizeItem, localizeProfile, localeName, projectProfile, translationCompletion, type MapCategory, type MapEvent, type MapItem } from './domain'
 import './styles.css'
@@ -83,7 +84,7 @@ function App({ zooId }: { zooId: string }) {
     window.setTimeout(() => setToasts((current) => current.filter((entry) => entry.id !== id)), 3500)
   }, [])
 
-  useEffect(() => { void editor.initialize(zooId) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void editor.initialize(zooId, useSessionStore.getState().repositories ?? undefined) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (editor.error && editor.error !== lastError.current) {

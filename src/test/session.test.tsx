@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { suggestSlug, type AuthService, type InviteDescription, type MembershipRepository, type SessionUser, type ZooAdminService, type ZooMembership } from '../application'
+import { suggestSlug, type AuthService, type InviteDescription, type MembershipRepository, type SessionUser, type ZooAdminService, type ZooMembership, type ZooRepositoryFactory } from '../application'
 import { readFirebaseSettings } from '../infrastructure/firebase/firebase-settings'
 import { LOCAL_ZOO_ID } from '../infrastructure'
 import { createSessionStore, type SessionDependencies } from '../store/sessionStore'
@@ -31,7 +31,8 @@ function fakeServices(list: ZooMembership[] | Error = [zooA], allZoos: ZooMember
     listInvites: vi.fn(),
     revokeInvite: vi.fn(),
   }
-  return { auth, memberships, admin, emit: (value: SessionUser | null) => listener?.(value) }
+  const repositories: ZooRepositoryFactory = { forZoo: vi.fn() }
+  return { auth, memberships, admin, repositories, emit: (value: SessionUser | null) => listener?.(value) }
 }
 
 function inviteToken(token: string | null = null) {

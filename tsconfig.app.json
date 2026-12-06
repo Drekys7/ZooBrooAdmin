@@ -18,5 +18,6 @@
     "noEmit": true,
     "jsx": "react-jsx"
   },
-  "include": ["src"]
+  "//": "tests/repositories runs the browser repositories of src against the emulators, so it needs the DOM types.",
+  "include": ["src", "tests/repositories"]
 }

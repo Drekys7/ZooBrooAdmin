@@ -14,6 +14,17 @@ export interface ContentRepository {
   delete(projectId: string): Promise<void>;
 }
 
+/**
+ * The draft was changed elsewhere (another tab or another person) since it was loaded. Saving would
+ * overwrite that change, so the backend refuses; the editor has to reload the draft.
+ */
+export class DraftConflictError extends Error {
+  constructor(projectId: string) {
+    super(`Die Karte „${projectId}“ wurde inzwischen an anderer Stelle geändert. Bitte die Seite neu laden; ungespeicherte Änderungen dieses Fensters gehen dabei verloren.`);
+    this.name = "DraftConflictError";
+  }
+}
+
 export type SaveAssetInput = {
   id?: string;
   blob: Blob;

@@ -16,9 +16,11 @@ Empfohlene Struktur auf oberster Ebene:
 | --- | --- | --- |
 | `zoos/{zooId}` | Mandanten-, Entwurfs-, Veröffentlichungs- und Abrechnungsmetadaten | Rollenabhängig änderbar |
 | `zoos/{zooId}/members/{userId}` | Mitgliedschaft und Rolle `owner`, `admin`, `editor` oder `viewer` | Nur durch vertrauenswürdige Einladungs- und Rollenlogik |
-| `zoos/{zooId}/categories/{categoryId}` | Kategorie des bearbeitbaren Entwurfs | Änderbar durch `owner`, `admin` und `editor` |
-| `zoos/{zooId}/items/{itemId}` | Kartenpunkt mit normalisierter Position und übrigen Feldern | Änderbar durch `owner`, `admin` und `editor` |
-| `zoos/{zooId}/assets/{assetId}` | Dateimetadaten: storagePath, contentType, width, height, size, checksum, createdAt | Änderbar durch `owner`, `admin` und `editor` |
+| `zoos/{zooId}/maps/{mapId}` | Entwurf einer Karte: Projektfelder, Reihenfolge der Listen (`categoryOrder`, `itemOrder`, `eventOrder`) und `draftRevision` | Änderbar durch `owner`, `admin` und `editor`; jede Speicherung erhöht `draftRevision` um genau 1 |
+| `zoos/{zooId}/maps/{mapId}/categories/{categoryId}` | Kategorie des Entwurfs | Änderbar durch `owner`, `admin` und `editor` |
+| `zoos/{zooId}/maps/{mapId}/items/{itemId}` | Kartenpunkt mit normalisierter Position und übrigen Feldern | Änderbar durch `owner`, `admin` und `editor` |
+| `zoos/{zooId}/maps/{mapId}/events/{eventId}` | Veranstaltung des Entwurfs | Änderbar durch `owner`, `admin` und `editor` |
+| `zoos/{zooId}/assets/{assetId}` | Dateimetadaten (`AssetSchema`) und `storagePath` unter `zoos/{zooId}/draft-assets/` | Änderbar durch `owner`, `admin` und `editor` |
 | `zoos/{zooId}/publications/{version}` | Unveränderliches Manifest einer veröffentlichten Version | Nur Erstellung durch die Publish-Funktion, öffentlich lesbar |
 | `domains/{hostname}` | Öffentliche Zuordnung einer Domain oder Subdomain zu `zooId` | Nur durch vertrauenswürdigen Backend-Code |
 | `publicMaps/{zooId}` | Kleines aktives Manifest ohne private Zoo- oder Abrechnungsdaten | Nur durch Publish- oder Rollback-Funktion änderbar, öffentlich lesbar |

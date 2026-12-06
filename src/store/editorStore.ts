@@ -25,6 +25,7 @@ import {
   type OperationRecord,
   type OperationType,
   type ZooRepositories,
+  type ZooRepositoryFactory,
 } from '../application'
 import { createEmptyProject, seedProjectTranslations, type Asset, type MapCategory, type MapEvent, type MapItem, type MapProject, type MapSettings, type NormalizedPosition } from '../domain'
 import { createLocalApplication, LOCAL_ZOO_ID } from '../infrastructure'
@@ -57,8 +58,11 @@ interface EditorState {
   canRedo: boolean
   journal: readonly OperationRecord[]
   dragPreview: { itemId: string; position: NormalizedPosition } | null
-  /** Opens the zoo chosen after sign-in (or the local zoo). Can run only once per page load. */
-  initialize: (zooId: string) => Promise<void>
+  /**
+   * Opens the zoo chosen after sign-in (or the local zoo). Can run only once per page load.
+   * `repositories` are the Firebase repositories; without them the zoo lives in IndexedDB.
+   */
+  initialize: (zooId: string, repositories?: ZooRepositoryFactory) => Promise<void>
   setSearch: (search: string) => void
   setVisibilityFilter: (filter: VisibilityFilter) => void
   setSelectedCategoryId: (id: string | null) => void
@@ -104,7 +108,8 @@ interface EditorState {
   publish: () => Promise<number>
 }
 
-// Map content is stored locally per zoo until the Firebase repositories exist (step 5).
+// Local mode: one IndexedDB database per zoo. In the Firebase mode `initialize` gets the
+// Firebase repositories from the session instead.
 const container = createLocalApplication()
 let openedZoo: ZooRepositories | null = null
 const zoo = {
@@ -250,33 +255,40 @@ export const useEditorStore = create<EditorState>((set, get) => {
     journal: [],
     dragPreview: null,
 
-    initialize: async (zooId) => {
+    initialize: async (zooId, repositories) => {
       if (initialized) return
       initialized = true
+      let creating = false
       try {
-        openedZoo = container.forZoo(zooId)
-        const localZoo = zooId === LOCAL_ZOO_ID
-        // The test-release reset and the demo start template belong to the single local zoo only;
-        // every other zoo starts with an empty project.
+        openedZoo = (repositories ?? container).forZoo(zooId)
+        const localZoo = !repositories && zooId === LOCAL_ZOO_ID
+        // The test-release reset and the demo start template belong to the single local zoo only.
+        // Every other zoo starts with the product defaults: generic categories and the built-in icons,
+        // copied into the zoo on its first opening.
         if (localZoo) await container.prepareLocalData()
-        let projects = await zoo.contentRepository.list()
-        if (projects.length === 0) {
+        const projects = await zoo.contentRepository.list()
+        let stored: MapProject | null = projects.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null
+        if (!stored) {
+          creating = true
           let template = localZoo ? await loadStartupTemplate(zoo.assetRepository) : null
           if (!template) {
             await ensureBuiltinIcons()
             template = buildDefaultProject()
           }
-          projects = [template]
+          stored = template
         }
-        const project = seedProjectTranslations(projects.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0])
-        await zoo.contentRepository.save(project)
+        const project = seedProjectTranslations(stored)
+        // Write only what is new or was completed on loading; read-only roles can open a zoo, too.
+        if (!projects.length || JSON.stringify(project) !== JSON.stringify(stored)) await zoo.contentRepository.save(project)
+        creating = false
         const assets = await zoo.assetRepository.list()
         const assetUrls = await loadAssetUrls(assets)
         const latest = await zoo.publishRepository.getLatest(project.id)
         set({ project, assets, assetUrls, ...selection(project.items[0]?.id ?? null), inspectedCategoryId: null, loading: false, lastPublishedAt: latest?.publishedAt ?? null, publishedVersion: latest?.version ?? 0 })
       } catch (error) {
         initialized = false
-        set({ loading: false, error: `Fehler beim Laden: ${errorMessage(error)}` })
+        const hint = creating ? 'Die Karte dieses Zoos wird beim ersten Öffnen durch einen Inhaber oder Bearbeiter angelegt. ' : ''
+        set({ loading: false, error: `Fehler beim Laden: ${hint}${errorMessage(error)}` })
       }
     },
     setSearch: (search) => set({ search }),

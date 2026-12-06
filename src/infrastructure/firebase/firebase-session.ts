@@ -23,7 +23,11 @@ import {
   type Timestamp,
 } from "firebase/firestore";
 import { connectFunctionsEmulator, getFunctions, httpsCallable, type Functions } from "firebase/functions";
+import { connectStorageEmulator, getStorage } from "firebase/storage";
 import {
+  type PublishRepository,
+  type ZooId,
+  type ZooRepositoryFactory,
   ZooMembershipSchema,
   ZooRoleSchema,
   type AcceptInviteInput,
@@ -41,6 +45,7 @@ import {
   type ZooMember,
   type ZooMembership,
 } from "../../application";
+import { createFirebaseRepositoryFactory } from "./firebase-repositories";
 import type { FirebaseSettings } from "./firebase-settings";
 
 const EMULATOR_HOST = "127.0.0.1";
@@ -179,12 +184,16 @@ class FirebaseZooAdminService implements ZooAdminService {
   }
 }
 
-export type FirebaseSession = { auth: AuthService; memberships: MembershipRepository; admin: ZooAdminService };
+export type FirebaseSession = { auth: AuthService; memberships: MembershipRepository; admin: ZooAdminService; repositories: ZooRepositoryFactory };
 
 /** Region of the Cloud Functions (functions/src/index.ts). */
 const FUNCTIONS_REGION = "europe-west3";
 
-export function createFirebaseSession(settings: FirebaseSettings): FirebaseSession {
+/**
+ * @param publishRepository Where publications of a zoo go until the server-side publish function
+ *   exists (step 6); the draft itself is stored in Firestore and Storage.
+ */
+export function createFirebaseSession(settings: FirebaseSettings, publishRepository: (zooId: ZooId) => PublishRepository): FirebaseSession {
   const app = initializeApp({
     apiKey: settings.apiKey,
     authDomain: settings.authDomain,
@@ -196,14 +205,17 @@ export function createFirebaseSession(settings: FirebaseSettings): FirebaseSessi
   auth.languageCode = "de";
   const firestore = getFirestore(app);
   const functions = getFunctions(app, FUNCTIONS_REGION);
+  const storage = getStorage(app);
   if (settings.useEmulators) {
     connectAuthEmulator(auth, `http://${EMULATOR_HOST}:9099`, { disableWarnings: true });
     connectFirestoreEmulator(firestore, EMULATOR_HOST, 8080);
     connectFunctionsEmulator(functions, EMULATOR_HOST, 5001);
+    connectStorageEmulator(storage, EMULATOR_HOST, 9199);
   }
   return {
     auth: new FirebaseAuthService(auth),
     memberships: new FirebaseMembershipRepository(firestore),
     admin: new FirebaseZooAdminService(firestore, functions),
+    repositories: createFirebaseRepositoryFactory(firestore, storage, publishRepository),
   };
 }

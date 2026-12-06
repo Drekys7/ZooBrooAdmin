@@ -10,7 +10,14 @@ export type RepositoryContractBackend = ZooRepositoryFactory & {
   dispose(): void | Promise<void>;
 };
 
+/** Test files are PNGs: the Firebase storage rules accept only images and fonts. */
+const png = (...bytes: number[]) => new Blob([new Uint8Array(bytes)], { type: "image/png" });
+
 function readBytes(blob: Blob): Promise<number[]> {
+  // Node (Firebase contract run) has no FileReader; jsdom's Blob has no arrayBuffer().
+  if (typeof blob.arrayBuffer === "function" && typeof FileReader === "undefined") {
+    return blob.arrayBuffer().then((buffer) => [...new Uint8Array(buffer)]);
+  }
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(reader.error ?? new Error("Unable to read blob"));
@@ -108,19 +115,20 @@ export function describeRepositoryContract(name: string, createBackend: () => Re
         expect(await readBytes(stored!.blob)).toEqual([0, 128, 255]);
       });
 
-      it("generates an id, falls back to a generic MIME type and null dimensions", async () => {
+      it("generates an id, takes the MIME type of the file and null dimensions", async () => {
         const { a } = await open();
-        const asset = await a.assetRepository.put({ name: "data.bin", kind: "font", blob: new Blob([new Uint8Array([1])]) });
+        const asset = await a.assetRepository.put({ name: "foto.png", kind: "image", blob: png(1) });
         expect(asset.id).not.toBe("");
-        expect(asset).toMatchObject({ mimeType: "application/octet-stream", width: null, height: null });
+        expect(asset).toMatchObject({ mimeType: "image/png", width: null, height: null });
         expect((await a.assetRepository.get(asset.id))?.asset).toEqual(asset);
       });
 
       it("rejects a second asset with the same id and keeps the first", async () => {
         const { a } = await open();
-        await a.assetRepository.put({ id: "icon", name: "first.png", kind: "icon", blob: new Blob([new Uint8Array([1])]) });
-        await expect(a.assetRepository.put({ id: "icon", name: "second.png", kind: "icon", blob: new Blob([new Uint8Array([2])]) })).rejects.toThrow();
+        await a.assetRepository.put({ id: "icon", name: "first.png", kind: "icon", blob: png(1) });
+        await expect(a.assetRepository.put({ id: "icon", name: "second.png", kind: "icon", blob: png(2) })).rejects.toThrow();
         expect((await a.assetRepository.get("icon"))?.asset.name).toBe("first.png");
+        expect(await readBytes((await a.assetRepository.get("icon"))!.blob)).toEqual([1]);
       });
 
       it("lists the newest asset first and deletes assets", async () => {
@@ -128,7 +136,7 @@ export function describeRepositoryContract(name: string, createBackend: () => Re
         const { a } = await open();
         for (const [index, id] of ["first", "second", "third"].entries()) {
           vi.setSystemTime(new Date(Date.UTC(2026, 11, 1 + index)));
-          await a.assetRepository.put({ id, name: `${id}.png`, kind: "icon", blob: new Blob([new Uint8Array([index])]) });
+          await a.assetRepository.put({ id, name: `${id}.png`, kind: "icon", blob: png(index) });
         }
         expect((await a.assetRepository.list()).map((asset) => asset.id)).toEqual(["third", "second", "first"]);
         await a.assetRepository.delete("second");
@@ -139,10 +147,10 @@ export function describeRepositoryContract(name: string, createBackend: () => Re
 
       it("keeps assets of different zoos apart, even with the same asset id", async () => {
         const { a, b } = await open();
-        await a.assetRepository.put({ id: "logo", name: "a.png", kind: "icon", blob: new Blob([new Uint8Array([10])]) });
+        await a.assetRepository.put({ id: "logo", name: "a.png", kind: "icon", blob: png(10) });
         expect(await b.assetRepository.get("logo")).toBeUndefined();
         expect(await b.assetRepository.list()).toEqual([]);
-        await b.assetRepository.put({ id: "logo", name: "b.png", kind: "icon", blob: new Blob([new Uint8Array([20, 21])]) });
+        await b.assetRepository.put({ id: "logo", name: "b.png", kind: "icon", blob: png(20, 21) });
         expect(await readBytes((await a.assetRepository.get("logo"))!.blob)).toEqual([10]);
         expect(await readBytes((await b.assetRepository.get("logo"))!.blob)).toEqual([20, 21]);
         await b.assetRepository.delete("logo");

@@ -39,10 +39,28 @@ service cloud.firestore {
         allow write: if false;
       }
 
-      // Entwurfsdaten. Die genaue Struktur legt Schritt 5 (Firebase-Repositories) fest.
-      match /{collection}/{documentId} {
-        allow read: if collection in ['categories', 'items', 'assets'] && canReadDraft(zooId);
-        allow write: if collection in ['categories', 'items', 'assets'] && canEditDraft(zooId);
+      // Entwurf einer Karte: Projektfelder, Reihenfolge der Listen und draftRevision im Kartendokument,
+      // Kategorien, Punkte und Veranstaltungen als eigene Dokumente darunter.
+      match /maps/{mapId} {
+        allow read: if canReadDraft(zooId);
+        // Jede Speicherung erhöht die Revision um genau 1 (Konflikterkennung im Editor).
+        allow create: if canEditDraft(zooId) && request.resource.data.draftRevision == 1;
+        allow update: if canEditDraft(zooId) && request.resource.data.draftRevision == resource.data.draftRevision + 1;
+        allow delete: if canEditDraft(zooId);
+
+        match /{part}/{entryId} {
+          allow read: if part in ['categories', 'items', 'events'] && canReadDraft(zooId);
+          allow write: if part in ['categories', 'items', 'events'] && canEditDraft(zooId);
+        }
+      }
+
+      // Metadaten der Entwurfsmedien; die Datei liegt in Storage unter dem eigenen Zoo.
+      match /assets/{assetId} {
+        allow read: if canReadDraft(zooId);
+        allow create, update: if canEditDraft(zooId)
+          && request.resource.data.storagePath is string
+          && request.resource.data.storagePath.matches('zoos/' + zooId + '/draft-assets/.+');
+        allow delete: if canEditDraft(zooId);
       }
 
       match /publications/{version} {

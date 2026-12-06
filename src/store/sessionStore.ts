@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { mergePlatformZoos, type AuthService, type InviteDescription, type MembershipRepository, type SessionUser, type ZooAdminService, type ZooMembership } from '../application'
+import { mergePlatformZoos, type AuthService, type InviteDescription, type MembershipRepository, type SessionUser, type ZooAdminService, type ZooMembership, type ZooRepositoryFactory } from '../application'
 import { backendMode, createSessionServices, LOCAL_ZOO_ID, type BackendMode, type SessionServices } from '../infrastructure'
 
 export type SessionStatus = 'starting' | 'signedOut' | 'loadingZoos' | 'choosingZoo' | 'ready' | 'invite' | 'error'
@@ -16,6 +16,8 @@ export type SessionState = {
   invite: InviteState | null
   /** Platform functions (create zoos, invitations); null in the local mode. */
   zooAdmin: ZooAdminService | null
+  /** Firebase repositories of the zoos; null in the local mode (the editor uses IndexedDB). */
+  repositories: ZooRepositoryFactory | null
   error: string | null
   start: () => Promise<void>
   signIn: (email: string, password: string) => Promise<void>
@@ -94,6 +96,7 @@ export function createSessionStore(dependencies: SessionDependencies) {
       zoo: null,
       invite: null,
       zooAdmin: null,
+      repositories: null,
       error: null,
 
       start: async () => {
@@ -108,7 +111,7 @@ export function createSessionStore(dependencies: SessionDependencies) {
           const services = await dependencies.loadServices()
           auth = services.auth
           memberships = services.memberships
-          set({ zooAdmin: services.admin })
+          set({ zooAdmin: services.admin, repositories: services.repositories })
           const token = dependencies.inviteToken.read()
           auth.onUserChanged((user) => {
             if (get().invite) return set({ user })
