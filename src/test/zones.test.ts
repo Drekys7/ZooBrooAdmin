@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_ZONES, ZoneSchema, ZoneSettingsSchema, effectiveZoneAppearance, publishedZoneSettings, showZones, zoneAppearance } from '../domain/zones'
+import { DEFAULT_ZONES, ZoneSchema, ZoneSettingsSchema, effectiveZoneAppearance, pointsVisibleAt, publishedZoneSettings, showZones, zoneAppearance, zoneVisibleAt, zoomBreakpoints } from '../domain/zones'
 import { createEmptyProject } from '../domain'
-import { buildPublishedSnapshot, exportProjectToJson, importProjectFromJson, setBackground, updateMapSettings } from '../application'
+import { buildPublishedSnapshot, createCategory, exportProjectToJson, importProjectFromJson, setBackground, updateCategory, updateMapSettings } from '../application'
 import { DEFAULT_TYPOGRAPHY } from '../domain/typography'
 
 const zone = ZoneSchema.parse({ id: 'kajanaland', title: 'KAJANALAND', position: { x: .4, y: .6 } })
@@ -41,6 +41,28 @@ describe('zone layer', () => {
     expect(published.mapSettings.zones?.typography?.regular?.url).toBe('https://example.org/zone-font')
     expect(published.mapSettings.typography).toBeUndefined()
   })
+  it('shows zones and point categories each up to or from their own zoom', () => {
+    const settings = ZoneSettingsSchema.parse({ threshold: 1.2, labels: [
+      { ...zone, id: 'world' },
+      { ...zone, id: 'area', hideAtZoom: 2 },
+    ] })
+    const [world, area] = settings.labels
+    expect([zoneVisibleAt(settings, world!, 1.2), zoneVisibleAt(settings, world!, 1.3)]).toEqual([true, false])
+    expect([zoneVisibleAt(settings, area!, 2), zoneVisibleAt(settings, area!, 2.1)]).toEqual([true, false])
+    expect(showZones(settings, 1.5)).toBe(true)
+    // Without their own zoom, points appear once the shared switch has passed.
+    expect([pointsVisibleAt(settings, undefined, 1.2), pointsVisibleAt(settings, undefined, 1.25)]).toEqual([false, true])
+    expect([pointsVisibleAt(settings, 1.5, 1.4), pointsVisibleAt(settings, 1.5, 1.5)]).toEqual([false, true])
+    expect(pointsVisibleAt({ ...settings, enabled: false }, undefined, 1)).toBe(true)
+    expect(pointsVisibleAt({ ...settings, labels: [] }, undefined, 1)).toBe(true)
+    expect(zoomBreakpoints(settings, [1.5, undefined, 1.2])).toEqual([1.2, 1.5, 2])
+  })
+  it('publishes the zoom of a point category only when it is set', () => {
+    const withCategory = createCategory(setBackground(createEmptyProject(), { assetId: 'map', width: 1000, height: 600 }), { id: 'animals', name: 'Tiere', type: 'animal', color: '#4F8F64', defaultIconAssetId: null, markerStyle: 'circle', visible: true })
+    expect(buildPublishedSnapshot(withCategory, 1).categories[0]).not.toHaveProperty('showAtZoom')
+    const zoomed = updateCategory(withCategory, { categoryId: 'animals', patch: { showAtZoom: 1.5 } })
+    expect(buildPublishedSnapshot(zoomed, 1).categories[0]?.showAtZoom).toBe(1.5)
+  })
   it('keeps zone categories in the admin and hides the zones of a hidden category when publishing', () => {
     const settings = {
       ...DEFAULT_ZONES,
@@ -54,7 +76,11 @@ describe('zone layer', () => {
     expect(importProjectFromJson(exportProjectToJson(project)).mapSettings.zones?.categories?.[0]?.hideAtZoom).toBe(1.4)
     const published = publishedZoneSettings(project.mapSettings.zones!)
     expect(published).not.toHaveProperty('categories')
-    expect(published.labels.map((label) => [label.id, label.visible, 'categoryId' in label, 'appearanceOverride' in label])).toEqual([['kajanaland', false, false, false], ['free', true, false, false]])
+    expect(published.labels.map((label) => [label.id, label.visible, 'categoryId' in label])).toEqual([['kajanaland', false, false], ['free', true, false]])
+    expect(published.labels[0]).toMatchObject({ appearanceOverride: { backgroundColor: '#2F7D59', fontSize: 30 }, hideAtZoom: 1.4 })
+    expect(published.labels[1]).not.toHaveProperty('appearanceOverride')
+    expect(published.labels[1]).not.toHaveProperty('hideAtZoom')
+    expect(publishedZoneSettings(published)).toEqual(published)
     expect(ZoneSettingsSchema.strict().safeParse(buildPublishedSnapshot(project, 1).mapSettings.zones).success).toBe(true)
   })
 })

@@ -120,6 +120,7 @@ export function buildPublishedSnapshot(
       shadowBlur: categoryShadowBlur(category),
       shadowOpacity: categoryShadowOpacity(category),
       shadowColor: categoryShadowColor(category),
+      ...(category.showAtZoom !== undefined ? { showAtZoom: category.showAtZoom } : {}),
       visible: category.visible,
       sortOrder: category.sortOrder,
       translations: category.translations,

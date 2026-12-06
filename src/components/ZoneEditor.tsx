@@ -225,13 +225,13 @@ function ZoneCategoryInspector({ settings, category, onChange, onClear, onSelect
         <label className="switch-row"><span>Für Besucher sichtbar</span><input type="checkbox" checked={category.visible} onChange={(event) => updateCategory({ visible: event.target.checked })}/><i/></label>
         <div className="zone-zoom-box">
           <label className="field zone-slider"><span>Ausblenden ab Zoom<strong>{hideAt} %</strong></span><input aria-label="Ausblenden ab Zoom" type="range" min={100} max={400} step={5} value={hideAt} onChange={(event) => updateCategory({ hideAtZoom: Number(event.target.value) / 100 })}/></label>
-          <p>Bis zu dieser Zoomstufe sollen Besucher die Zonen dieser Kategorie sehen. Wird gespeichert, wirkt in der Besucherkarte aber erst nach dem nächsten Ausbau; bis dahin gilt der gemeinsame Umschaltpunkt unter „Alle Zonen“.</p>
+          <p>Bis zu dieser Zoomstufe sehen Besucher die Zonen dieser Kategorie. Ohne eigene Stufe gilt der Umschaltpunkt unter „Alle Zonen“. Wann Punkte erscheinen, legt jede Punktkategorie fest.</p>
+          {category.hideAtZoom !== undefined && <button className="button ghost" onClick={() => updateCategory({ hideAtZoom: undefined })}>Gemeinsamen Umschaltpunkt verwenden</button>}
         </div>
       </section>
       <section className="inspector-section zone-inspector-section">
         <h3>Darstellung</h3>
         <OverrideFields base={zoneAppearance(settings)} values={category.appearance ?? {}} onChange={(patch) => updateCategory({ appearance: { ...category.appearance, ...patch } })} onReset={() => updateCategory({ appearance: undefined })} resetLabel="Auf „Alle Zonen“ zurücksetzen"/>
-        <p className="bulk-hint">Vorerst nur im Editor: Besucher sehen die gemeinsame Darstellung unter „Alle Zonen“.</p>
       </section>
     </div>
     <div className="inspector-actions">

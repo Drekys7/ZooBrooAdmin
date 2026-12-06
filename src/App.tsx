@@ -585,6 +585,7 @@ function App({ zooId }: { zooId: string }) {
             onChooseIcon={() => { setAssetSelectionField('categoryIconAssetId'); setAssetManagerOpen(true) }}
             onDelete={() => setDeleteCategoryDialogOpen(true)}
             onDeselect={() => editor.setInspectedCategoryId(null)}
+            zoneThreshold={zones.threshold}
             itemCount={editAllCategories ? project.items.length : project.items.filter((item) => item.categoryId === selectedCategory?.id).length}
             onSelectItems={() => editor.setSelectedItemIds(project.items.filter((item) => editAllCategories || item.categoryId === selectedCategory?.id).map((item) => item.id))}
           /> : <InspectorPanel

@@ -33,6 +33,8 @@ interface CategoryInspectorProps {
   /** Number of points in the category (or in all categories) for "Alle N Punkte auswählen". */
   itemCount?: number
   onSelectItems?: () => void
+  /** Shared zone switch; points without their own zoom appear from here. */
+  zoneThreshold?: number
 }
 
 const styleLabels: Record<MarkerStyle, string> = {
@@ -221,6 +223,7 @@ export function CategoryInspector({
   defaultLocale = 'de',
   itemCount = 0,
   onSelectItems,
+  zoneThreshold = 1,
 }: CategoryInspectorProps) {
   const selectedCategories = editAll ? categories : category ? [category] : []
   const commonName = selectedCategories.every((entry) => entry.name === selectedCategories[0]?.name) ? selectedCategories[0]?.name ?? '' : ''
@@ -252,6 +255,9 @@ export function CategoryInspector({
   const commonShadowOpacity = shadowOpacitiesMatch && selectedCategories[0] ? categoryShadowOpacity(selectedCategories[0]) : 22
   const shadowColorsMatch = selectedCategories.every((entry) => categoryShadowColor(entry) === categoryShadowColor(selectedCategories[0]!))
   const commonShadowColor = shadowColorsMatch && selectedCategories[0] ? categoryShadowColor(selectedCategories[0]) : '#000000'
+  const showAtValues = new Set(selectedCategories.map((entry) => entry.showAtZoom))
+  const showAtMixed = showAtValues.size > 1
+  const commonShowAt = showAtMixed ? undefined : selectedCategories[0]?.showAtZoom
   const iconUrl = commonIconId ? assetUrls[commonIconId] : undefined
   const update = (patch: Partial<MapCategory>) => editAll ? onUpdateAll(patch) : category && onUpdateCategory(category.id, patch)
   const title = editAll ? 'Alle Kategorien' : category?.name ?? 'Kategorie'
@@ -277,6 +283,18 @@ export function CategoryInspector({
           {!editAll && category ? <div className={`translation-status${contentLocale === defaultLocale || hasTranslationValue(category.translations?.[contentLocale], 'name') ? ' is-complete' : ''}`}><strong>{contentLocale.toUpperCase()}</strong><span>{contentLocale === defaultLocale ? 'Hauptsprache' : hasTranslationValue(category.translations?.[contentLocale], 'name') ? 'Übersetzung vollständig' : '1 Textfeld noch nicht übersetzt'}</span></div> : null}
           <CategoryNameField value={categoryNameValue} fallback={category?.name} missing={categoryNameMissing} placeholder={editAll ? 'Mehrere Namen' : undefined} onCommit={(name) => update({ name })} />
           {editAll && <p className="category-bulk-hint">Änderungen in diesem Bereich werden auf alle Kategorien angewendet.</p>}
+        </section>
+
+        <section className="inspector-section category-zoom-section" aria-label="Einblenden nach Zoom">
+          <h3>Einblenden ab Zoom</h3>
+          <label className="switch-row">
+            <span>Eigene Zoomstufe{showAtMixed ? ' · Gemischt' : ''}</span>
+            <input type="checkbox" checked={commonShowAt !== undefined} onChange={(event) => update({ showAtZoom: event.target.checked ? zoneThreshold : undefined })} /><i />
+          </label>
+          {commonShowAt !== undefined
+            ? <label className="field zone-slider"><span>Sichtbar ab<strong>{Math.round(commonShowAt * 100)} %</strong></span><input aria-label="Einblenden ab Zoom" type="range" min={10} max={400} step={5} value={Math.round(commonShowAt * 100)} onChange={(event) => update({ showAtZoom: Number(event.target.value) / 100 })} /></label>
+            : <p className="category-bulk-hint">{showAtMixed ? 'Die Kategorien haben unterschiedliche Zoomstufen.' : `Automatisch: Die Punkte erscheinen, sobald die Zonen ausgeblendet werden (ab ${Math.round(zoneThreshold * 100)} %).`}</p>}
+          <p className="category-bulk-hint">100 % entspricht der Gesamtansicht. Im Handy-Simulator prüfen.</p>
         </section>
 
         <section className="inspector-section">

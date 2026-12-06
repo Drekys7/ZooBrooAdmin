@@ -36,7 +36,7 @@ import 'leaflet/dist/leaflet.css';
 import './map-canvas.css';
 import { FontSettings } from './FontSettings';
 import { useMapFont } from './useMapFont';
-import { effectiveZoneAppearance, showZones, zoneShown, zoneTitle } from '../domain/zones';
+import { effectiveZoneAppearance, pointsVisibleAt, publishedZoneSettings, showZones, zoneHideAt, zoneShown, zoneTitle, zoneVisibleAt } from '../domain/zones';
 
 export interface NormalizedPosition {
   x: number;
@@ -729,7 +729,14 @@ export function MapCanvas({
   const visitorLocaleInitializedRef = useRef(false);
   const renderLocale = phonePreview ? visitorLocale : contentLocale ?? defaultLocale;
   const editingZones = zoneEditMode && !phonePreview;
+  const publishedZones = useMemo(() => mapSettings.zones ? publishedZoneSettings(mapSettings.zones) : undefined, [mapSettings.zones]);
   const zonesVisible = phonePreview ? showZones(mapSettings.zones, zoneZoomScale) : zoneEditMode;
+  // Phone preview: which zones and point categories the visitor map shows at the current zoom.
+  // The keys only change when a threshold is crossed, so markers are not rebuilt on every zoom frame.
+  const previewZoneKey = phonePreview ? (publishedZones?.labels.map((zone) => zoneVisibleAt(publishedZones, zone, zoneZoomScale) ? 1 : 0).join('') ?? '') : '';
+  // '*' stands for points whose category is unknown; they follow the shared zone switch.
+  const previewPointKey = phonePreview ? [pointsVisibleAt(mapSettings.zones, undefined, zoneZoomScale) ? '*' : '', ...sourceCategories.map((category) => pointsVisibleAt(mapSettings.zones, category.showAtZoom, zoneZoomScale) ? category.id : '')].join('|') : '';
+  const previewPoints = useMemo(() => new Set(previewPointKey.split('|')), [previewPointKey]);
   const categories = useMemo(() => sourceCategories.map((category) => localizeCategory(category, renderLocale, defaultLocale)), [defaultLocale, renderLocale, sourceCategories]);
   const items = useMemo(() => sourceItems.map((item) => localizeItem(item, renderLocale, defaultLocale)), [defaultLocale, renderLocale, sourceItems]);
   const events = useMemo(() => sourceEvents.map((event) => localizeEvent(event, renderLocale, defaultLocale)), [defaultLocale, renderLocale, sourceEvents]);
@@ -1020,8 +1027,8 @@ export function MapCanvas({
     const renderedItemIds = new Set<string>();
 
     for (const item of items) {
-      if (zonesVisible) continue;
       const category = categoriesById.get(item.categoryId);
+      if (phonePreview ? !previewPoints.has(category ? category.id : '*') : zoneEditMode) continue;
       if (!item.visible || (category && !category.visible) || (phonePreview && hiddenVisitorCategoryIds.has(item.categoryId))) continue;
       renderedItemIds.add(item.id);
 
@@ -1129,7 +1136,8 @@ export function MapCanvas({
       markerSignaturesRef.current.delete(itemId);
     }
   }, [
-    zonesVisible,
+    zoneEditMode,
+    previewPoints,
     backgroundHeight,
     backgroundWidth,
     categoriesById,
@@ -1166,9 +1174,10 @@ export function MapCanvas({
     if (!map || !backgroundUrl || !zonesVisible) return;
     const markers: L.Marker[] = [];
     const zoneSelection = new Set(selectedZoneIds ?? (selectedZoneId ? [selectedZoneId] : []));
-    for (const zone of mapSettings.zones?.labels ?? []) {
+    for (const [index, zone] of (mapSettings.zones?.labels ?? []).entries()) {
       const shown = zoneShown(mapSettings.zones, zone);
       if (!editingZones && (!shown || !zone.title.trim())) continue;
+      if (phonePreview && previewZoneKey[index] !== '1') continue;
       const appearance = effectiveZoneAppearance(mapSettings.zones, zone);
       const label = document.createElement('span');
       label.className = `map-zone-label${editingZones && zoneSelection.has(zone.id) ? ' is-selected' : ''}`;
@@ -1198,7 +1207,9 @@ export function MapCanvas({
         const bounds = boundsRef.current;
         if (!bounds) return;
         const fitZoom = unconstrainedFitZoom(map, bounds, [14, 14]);
-        const thresholdZoom = fitZoom + Math.log2(mapSettings.zones?.threshold ?? 1);
+        const published = publishedZones?.labels[index];
+        // Zoom past this zone's own limit and the shared switch, so the zone gives way to the points.
+        const thresholdZoom = fitZoom + Math.log2(Math.max(mapSettings.zones?.threshold ?? 1, published ? zoneHideAt(publishedZones, published) : 0));
         const snap = L.Browser.any3d ? map.options.zoomSnap || 0.25 : 1;
         const iconsZoom = (Math.floor(thresholdZoom / snap) + 1) * snap;
         // Even an unreachable configured threshold must reveal the icons on a zone click.
@@ -1215,7 +1226,7 @@ export function MapCanvas({
       markers.push(marker);
     }
     return () => { markers.forEach(marker => marker.removeFrom(map)); };
-  }, [zonesVisible, editingZones, phonePreview, mapSettings, selectedZoneId, selectedZoneIds, zoneFontFamily, backgroundUrl, backgroundWidth, backgroundHeight, renderLocale, defaultLocale, disabled, onSelectZone, onMoveZone]);
+  }, [zonesVisible, previewZoneKey, publishedZones, editingZones, phonePreview, mapSettings, selectedZoneId, selectedZoneIds, zoneFontFamily, backgroundUrl, backgroundWidth, backgroundHeight, renderLocale, defaultLocale, disabled, onSelectZone, onMoveZone]);
 
   useEffect(() => {
     const map = mapRef.current;
