@@ -11,9 +11,9 @@
     "lint": "eslint .",
     "preview": "vite preview --host 127.0.0.1",
     "dev:firebase": "vite --host 127.0.0.1 --port 5175 --mode emulators",
-    "emulators": "firebase emulators:start --project demo-zoobros",
+    "emulators": "npm --prefix functions run build && firebase emulators:start --project demo-zoobros",
     "emulators:seed": "node scripts/seed-emulators.mjs",
-    "test:rules": "firebase emulators:exec --only auth,firestore,storage --project demo-zoobros \"vitest run --config vitest.rules.config.ts\""
+    "test:firebase": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,storage --project demo-zoobros \"vitest run --config vitest.rules.config.ts\""
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.2.8",

@@ -9,6 +9,8 @@ export const ZooMembershipSchema = z.object({
   zooId: ZooIdSchema,
   zooName: z.string().trim().min(1),
   role: ZooRoleSchema,
+  /** Opened by a platform administrator without own membership (read access). */
+  viaPlatform: z.boolean().optional(),
 });
 export type ZooMembership = z.infer<typeof ZooMembershipSchema>;
 
@@ -32,6 +34,19 @@ export interface AuthService {
 export interface MembershipRepository {
   /** All zoos the user belongs to, sorted by zoo name. */
   listForUser(uid: string): Promise<ZooMembership[]>;
+  /** Every zoo of the platform as read access (`viaPlatform`); only allowed for platform administrators. */
+  listAllZoos(): Promise<ZooMembership[]>;
+}
+
+/** Own memberships first; other zoos of the platform are added as read access. */
+export function mergePlatformZoos(own: ZooMembership[], all: ZooMembership[]): ZooMembership[] {
+  const ownIds = new Set(own.map((entry) => entry.zooId));
+  return [...own, ...all.filter((entry) => !ownIds.has(entry.zooId))]
+    .sort((left, right) => left.zooName.localeCompare(right.zooName, "de"));
+}
+
+export function membershipLabel(membership: Pick<ZooMembership, "role" | "viaPlatform">): string {
+  return membership.viaPlatform ? "Plattformzugriff" : ROLE_LABELS[membership.role];
 }
 
 export const ROLE_LABELS: Record<ZooRole, string> = {

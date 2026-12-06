@@ -97,14 +97,17 @@ Der Plan für Firestore-Sammlungen, Storage-Pfade, Authentication, Security Rule
 
 Standardmäßig (`VITE_BACKEND` nicht gesetzt) startet die Admin-Oberfläche ohne Anmeldung mit einem lokalen Zoo. Im Firebase-Modus melden sich Benutzer mit E-Mail und Passwort an und wählen einen Zoo, dem sie über `zoos/{zooId}/members/{uid}` zugeordnet sind. Die Karteninhalte liegen vorerst weiterhin lokal in IndexedDB, getrennt pro Zoo. Das Firebase SDK wird nur im Firebase-Modus nachgeladen.
 
-Für die Emulatoren ist Java 21 oder neuer erforderlich.
+Für die Emulatoren ist Java 21 oder neuer erforderlich. Die Cloud Functions liegen in `functions/` und haben eigene Abhängigkeiten.
 
 ```bash
-npm run emulators        # Terminal 1: Auth, Firestore, Storage, UI auf http://127.0.0.1:4000
+npm install --prefix functions   # einmalig
+npm run emulators        # Terminal 1: Functions bauen, Auth, Functions, Firestore, Storage, UI auf http://127.0.0.1:4000
 npm run emulators:seed   # Terminal 2: zwei Testzoos und Testkonten (siehe scripts/seed-emulators.mjs)
 npm run dev:firebase     # Admin im Firebase-Modus auf http://127.0.0.1:5175
-npm run test:rules       # Firestore- und Storage-Regeln mit zwei Zoos testen
+npm run test:firebase    # Security Rules und Cloud Functions mit zwei Zoos testen
 ```
+
+Plattformadministratoren (Custom Claim `platformAdmin`) legen neue Zoos an und erhalten einen Einladungslink für die Inhaberin oder den Inhaber. Inhaber und Administratoren laden über „Team“ weitere Personen ein. Einladungslinks sind 7 Tage gültig, einmal verwendbar und werden derzeit manuell weitergegeben (kein E-Mail-Versand).
 
 Für ein echtes Firebase-Projekt `.env.example` nach `.env.local` kopieren und ausfüllen.
 

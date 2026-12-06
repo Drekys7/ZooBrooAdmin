@@ -38,6 +38,8 @@ export async function seedFirestore(environment: RulesTestEnvironment) {
       await setDoc(doc(db, "zoos", zooId, "secrets", "x"), { value: 1 });
       await setDoc(doc(db, "zoos", zooId, "publications", "1"), { version: 1 });
       await setDoc(doc(db, "publicMaps", zooId), { zooId, currentVersion: 1 });
+      await setDoc(doc(db, "slugs", zooId), { zooId });
+      await setDoc(doc(db, "zoos", zooId, "invites", "invite-1"), { email: "neu@zoo.test", role: "editor", tokenHash: "hash" });
     }
     await setDoc(doc(db, "domains", "karte.zoo-a.example"), { zooId: "zoo-a" });
     for (const user of Object.values(users)) {

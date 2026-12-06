@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { AuthService, MembershipRepository, SessionUser, ZooMembership } from '../application'
+import { suggestSlug, type AuthService, type InviteDescription, type MembershipRepository, type SessionUser, type ZooAdminService, type ZooMembership } from '../application'
 import { readFirebaseSettings } from '../infrastructure/firebase/firebase-settings'
 import { LOCAL_ZOO_ID } from '../infrastructure'
 import { createSessionStore, type SessionDependencies } from '../store/sessionStore'
@@ -8,7 +8,9 @@ const zooA: ZooMembership = { zooId: 'zoo-a', zooName: 'Zoo A', role: 'editor' }
 const zooB: ZooMembership = { zooId: 'zoo-b', zooName: 'Zoo B', role: 'viewer' }
 const user: SessionUser = { uid: 'u1', email: 'editor@zoo-a.test', platformAdmin: false }
 
-function fakeServices(list: ZooMembership[] | Error = [zooA]) {
+const invitation: InviteDescription = { zooId: 'zoo-b', zooName: 'Zoo B', email: 'neu@zoo-b.test', role: 'editor', expiresAt: '2026-12-13T00:00:00.000Z', status: 'open' }
+
+function fakeServices(list: ZooMembership[] | Error = [zooA], allZoos: ZooMembership[] = []) {
   let listener: ((value: SessionUser | null) => void) | null = null
   const auth: AuthService = {
     onUserChanged: (callback) => { listener = callback; callback(null); return () => { listener = null } },
@@ -18,8 +20,23 @@ function fakeServices(list: ZooMembership[] | Error = [zooA]) {
   }
   const memberships: MembershipRepository = {
     listForUser: vi.fn(async () => { if (list instanceof Error) throw list; return list }),
+    listAllZoos: vi.fn(async () => allZoos),
   }
-  return { auth, memberships, emit: (value: SessionUser | null) => listener?.(value) }
+  const admin: ZooAdminService = {
+    createZoo: vi.fn(),
+    createInvite: vi.fn(),
+    describeInvite: vi.fn(async () => invitation),
+    acceptInvite: vi.fn(async () => ({ zooId: 'zoo-b', zooName: 'Zoo B', email: 'neu@zoo-b.test', role: 'editor' as const, accountCreated: true })),
+    listMembers: vi.fn(),
+    listInvites: vi.fn(),
+    revokeInvite: vi.fn(),
+  }
+  return { auth, memberships, admin, emit: (value: SessionUser | null) => listener?.(value) }
+}
+
+function inviteToken(token: string | null = null) {
+  let current = token
+  return { read: () => current, clear: vi.fn(() => { current = null }) }
 }
 
 function memoryStorage(initial: Record<string, string> = {}) {
@@ -41,13 +58,15 @@ function setup(options: SetupOptions = {}) {
   const services = options.services ?? fakeServices()
   const storage = options.storage ?? memoryStorage()
   const reload = options.reload ?? vi.fn()
+  const token = options.inviteToken ?? inviteToken()
   const store = createSessionStore({
     mode: options.mode ?? 'firebase',
     loadServices: options.loadServices ?? (async () => services),
     storage,
     reload,
+    inviteToken: token,
   })
-  return { store, services, storage, reload }
+  return { store, services, storage, reload, token }
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -131,6 +150,74 @@ describe('session store', () => {
     expect(services.auth.signOut).toHaveBeenCalled()
     expect(storage.values.has('zoobroo.selectedZooId')).toBe(false)
     expect(reload).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('platform administrators', () => {
+  it('see their own zoos plus every other zoo as platform access and always choose', async () => {
+    const platformUser: SessionUser = { uid: 'p1', email: 'platform@zoobroo.test', platformAdmin: true }
+    const services = fakeServices([zooA], [{ ...zooA, role: 'viewer', viaPlatform: true }, { zooId: 'zoo-c', zooName: 'Alpha Zoo', role: 'viewer', viaPlatform: true }])
+    const { store } = setup({ services })
+    await store.getState().start()
+    services.emit(platformUser)
+    await settle()
+    expect(store.getState().status).toBe('choosingZoo')
+    expect(store.getState().memberships).toEqual([{ zooId: 'zoo-c', zooName: 'Alpha Zoo', role: 'viewer', viaPlatform: true }, zooA])
+  })
+
+  it('does not ask ordinary users for all zoos', async () => {
+    const { store, services } = setup()
+    await store.getState().start()
+    services.emit(user)
+    await settle()
+    expect(services.memberships.listAllZoos).not.toHaveBeenCalled()
+  })
+})
+
+describe('invitations', () => {
+  it('opens the invitation instead of the sign-in and creates the account', async () => {
+    const { store, services, storage, reload, token } = setup({ inviteToken: inviteToken('t'.repeat(43)) })
+    await store.getState().start()
+    await settle()
+    expect(store.getState()).toMatchObject({ status: 'invite', invite: { token: 't'.repeat(43), description: invitation } })
+    await store.getState().acceptInvite('neues-passwort')
+    expect(services.admin.acceptInvite).toHaveBeenCalledWith({ token: 't'.repeat(43), password: 'neues-passwort' })
+    expect(services.auth.signIn).toHaveBeenCalledWith('neu@zoo-b.test', 'neues-passwort')
+    expect(storage.getItem('zoobroo.selectedZooId')).toBe('zoo-b')
+    expect(token.clear).toHaveBeenCalled()
+    expect(reload).toHaveBeenCalled()
+  })
+
+  it('stays on the invitation after signing in and accepts without a password', async () => {
+    const { store, services } = setup({ inviteToken: inviteToken('t'.repeat(43)) })
+    await store.getState().start()
+    await settle()
+    await store.getState().signIn('neu@zoo-b.test', 'altes-passwort')
+    expect(store.getState()).toMatchObject({ status: 'invite', user })
+    await store.getState().acceptInvite()
+    expect(services.admin.acceptInvite).toHaveBeenCalledWith({ token: 't'.repeat(43), password: undefined })
+    expect(services.auth.signIn).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows an invalid invitation and leaves it on request', async () => {
+    const services = fakeServices()
+    services.admin.describeInvite = vi.fn(async () => { throw new Error('Diese Einladung ist ungültig.') })
+    const { store, token, reload } = setup({ services, inviteToken: inviteToken('x'.repeat(43)) })
+    await store.getState().start()
+    await settle()
+    expect(store.getState().invite).toMatchObject({ description: null, error: 'Diese Einladung ist ungültig.' })
+    store.getState().dismissInvite()
+    expect(token.clear).toHaveBeenCalled()
+    expect(reload).toHaveBeenCalled()
+  })
+})
+
+describe('suggestSlug', () => {
+  it('turns zoo names into ids and addresses', () => {
+    expect(suggestSlug('Zoo Osnabrück')).toBe('zoo-osnabrueck')
+    expect(suggestSlug('  Tierpark Görlitz-Zgorzelec! ')).toBe('tierpark-goerlitz-zgorzelec')
+    expect(suggestSlug('Zoo Straße & Café')).toBe('zoo-strasse-cafe')
+    expect(suggestSlug('x'.repeat(80))).toHaveLength(63)
   })
 })
 

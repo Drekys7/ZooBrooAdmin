@@ -5,4 +5,5 @@ export * from "./publishing";
 export * from "./repositories";
 export * from "./serialization";
 export * from "./session";
+export * from "./zoo-admin";
 export * from "./zoo-id";

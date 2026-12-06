@@ -49,6 +49,19 @@ service cloud.firestore {
         allow read: if true;
         allow write: if false;
       }
+
+      // Offene Einladungen: anlegen und annehmen nur über Cloud Functions; Inhaber und
+      // Administratoren sehen sie und können sie widerrufen. Gespeichert ist nur der Token-Hash.
+      match /invites/{inviteId} {
+        allow read, delete: if hasRole(zooId, ['owner', 'admin']) || isPlatformAdmin();
+        allow create, update: if false;
+      }
+    }
+
+    // Öffentliche Adresse /{slug} -> zooId. Vergabe nur durch createZoo.
+    match /slugs/{slug} {
+      allow read: if true;
+      allow write: if false;
     }
 
     // Eigene Mitgliedschaften über alle Zoos finden (Zoo-Auswahl nach der Anmeldung).

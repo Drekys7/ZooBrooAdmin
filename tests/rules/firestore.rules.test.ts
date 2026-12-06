@@ -1,5 +1,5 @@
 import { assertFails, assertSucceeds, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import { collectionGroup, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
+import { collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createEnvironment, PLATFORM_ADMIN, seedFirestore, STRANGER, users } from "./setup";
 
@@ -126,7 +126,41 @@ describe("Firestore: eigene Mitgliedschaften", () => {
   });
 });
 
+describe("Firestore: Einladungen und Adressen", () => {
+  it.each([users.ownerA, users.adminA])("lets $role see and revoke invitations of the own zoo", async (user) => {
+    const db = as(user.uid);
+    await assertSucceeds(getDocs(collection(db, "zoos/zoo-a/invites")));
+    await assertSucceeds(deleteDoc(doc(db, "zoos/zoo-a/invites/invite-1")));
+    await assertFails(getDocs(collection(db, "zoos/zoo-b/invites")));
+    await assertFails(deleteDoc(doc(db, "zoos/zoo-b/invites/invite-1")));
+  });
+
+  it("never lets clients create or change invitations", async () => {
+    const db = as(users.ownerA.uid);
+    await assertFails(setDoc(doc(db, "zoos/zoo-a/invites/own"), { email: "x@zoo.test", role: "owner", tokenHash: "h" }));
+    await assertFails(updateDoc(doc(db, "zoos/zoo-a/invites/invite-1"), { role: "owner" }));
+  });
+
+  it.each([users.editorA, users.viewerA])("hides invitations from $role", async (user) => {
+    const db = as(user.uid);
+    await assertFails(getDocs(collection(db, "zoos/zoo-a/invites")));
+    await assertFails(deleteDoc(doc(db, "zoos/zoo-a/invites/invite-1")));
+  });
+
+  it("publishes slugs read-only", async () => {
+    await assertSucceeds(getDoc(doc(anonymous(), "slugs/zoo-a")));
+    await assertFails(setDoc(doc(as(users.ownerA.uid), "slugs/neu"), { zooId: "zoo-a" }));
+    await assertFails(setDoc(doc(platformAdmin(), "slugs/neu"), { zooId: "zoo-a" }));
+  });
+});
+
 describe("Firestore: Plattformadministrator", () => {
+  it("lists all zoos", async () => {
+    const snapshot = await assertSucceeds(getDocs(collection(platformAdmin(), "zoos")));
+    expect(snapshot.docs.map((entry) => entry.id).sort()).toEqual(["zoo-a", "zoo-b"]);
+    await assertFails(getDocs(collection(as(users.ownerA.uid), "zoos")));
+  });
+
   it("reads every zoo but cannot write", async () => {
     const db = platformAdmin();
     await assertSucceeds(getDoc(doc(db, "zoos/zoo-a")));

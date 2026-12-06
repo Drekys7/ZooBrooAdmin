@@ -10,4 +10,5 @@ tmp/
 !.env.emulators
 .DS_Store
 .firebase/
+functions/lib/
 .firebase-emulator-data/

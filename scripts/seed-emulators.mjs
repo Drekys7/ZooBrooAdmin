@@ -54,6 +54,7 @@ async function main() {
   const documents = `${FIRESTORE}/v1/projects/${PROJECT_ID}/databases/(default)/documents`
   for (const zoo of zoos) {
     await call('PATCH', `${documents}/zoos/${zoo.zooId}`, fields({ name: zoo.name, slug: zoo.slug, subscriptionStatus: 'pilot' }))
+    await call('PATCH', `${documents}/slugs/${zoo.slug}`, fields({ zooId: zoo.zooId }))
   }
 
   for (const user of users) {
@@ -64,7 +65,7 @@ async function main() {
         { localId: account.localId, customAttributes: JSON.stringify(user.claims) })
     }
     for (const [zooId, role] of Object.entries(user.memberships)) {
-      await call('PATCH', `${documents}/zoos/${zooId}/members/${account.localId}`, fields({ uid: account.localId, role }))
+      await call('PATCH', `${documents}/zoos/${zooId}/members/${account.localId}`, fields({ uid: account.localId, email: user.email, role }))
     }
   }
 

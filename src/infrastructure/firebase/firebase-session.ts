@@ -8,8 +8,39 @@ import {
   signOut,
   type Auth,
 } from "firebase/auth";
-import { collectionGroup, connectFirestoreEmulator, getDoc, getDocs, getFirestore, query, where, type Firestore } from "firebase/firestore";
-import { ZooMembershipSchema, type AuthService, type MembershipRepository, type SessionUser, type ZooMembership } from "../../application";
+import {
+  collection,
+  collectionGroup,
+  connectFirestoreEmulator,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  getFirestore,
+  query,
+  where,
+  type Firestore,
+  type Timestamp,
+} from "firebase/firestore";
+import { connectFunctionsEmulator, getFunctions, httpsCallable, type Functions } from "firebase/functions";
+import {
+  ZooMembershipSchema,
+  ZooRoleSchema,
+  type AcceptInviteInput,
+  type AcceptInviteResult,
+  type AuthService,
+  type CreateInviteInput,
+  type CreateInviteResult,
+  type CreateZooInput,
+  type CreateZooResult,
+  type InviteDescription,
+  type MembershipRepository,
+  type PendingInvite,
+  type SessionUser,
+  type ZooAdminService,
+  type ZooMember,
+  type ZooMembership,
+} from "../../application";
 import type { FirebaseSettings } from "./firebase-settings";
 
 const EMULATOR_HOST = "127.0.0.1";
@@ -82,9 +113,70 @@ class FirebaseMembershipRepository implements MembershipRepository {
       .filter((entry): entry is ZooMembership => entry !== null)
       .sort((left, right) => left.zooName.localeCompare(right.zooName, "de"));
   }
+
+  async listAllZoos(): Promise<ZooMembership[]> {
+    const snapshot = await getDocs(collection(this.firestore, "zoos"));
+    return snapshot.docs
+      .map((zoo) => ZooMembershipSchema.safeParse({ zooId: zoo.id, zooName: zoo.get("name"), role: "viewer", viaPlatform: true }))
+      .flatMap((parsed) => (parsed.success ? [parsed.data] : []))
+      .sort((left, right) => left.zooName.localeCompare(right.zooName, "de"));
+  }
 }
 
-export type FirebaseSession = { auth: AuthService; memberships: MembershipRepository };
+function functionsError(error: unknown): Error {
+  // HttpsError messages of our functions are already German and meant for the user.
+  if (error instanceof FirebaseError) {
+    const message = error.code === "functions/internal" || error.code === "functions/unavailable"
+      ? "Der Server ist nicht erreichbar. Bitte später erneut versuchen."
+      : error.message;
+    return new Error(message, { cause: error });
+  }
+  return error instanceof Error ? error : new Error("Unbekannter Fehler");
+}
+
+class FirebaseZooAdminService implements ZooAdminService {
+  constructor(private readonly firestore: Firestore, private readonly functions: Functions) {}
+
+  private async call<Input, Output>(name: string, input: Input): Promise<Output> {
+    try {
+      return (await httpsCallable<Input, Output>(this.functions, name)(input)).data;
+    } catch (error) {
+      throw functionsError(error);
+    }
+  }
+
+  createZoo(input: CreateZooInput) { return this.call<CreateZooInput, CreateZooResult>("createZoo", input); }
+  createInvite(input: CreateInviteInput) { return this.call<CreateInviteInput, CreateInviteResult>("createInvite", input); }
+  describeInvite(token: string) { return this.call<{ token: string }, InviteDescription>("describeInvite", { token }); }
+  acceptInvite(input: AcceptInviteInput) { return this.call<AcceptInviteInput, AcceptInviteResult>("acceptInvite", input); }
+
+  async listMembers(zooId: string): Promise<ZooMember[]> {
+    const snapshot = await getDocs(collection(this.firestore, "zoos", zooId, "members"));
+    return snapshot.docs
+      .map((member) => ({ uid: member.id, email: typeof member.get("email") === "string" ? member.get("email") : null, role: ZooRoleSchema.safeParse(member.get("role")) }))
+      .flatMap((member) => (member.role.success ? [{ uid: member.uid, email: member.email, role: member.role.data }] : []))
+      .sort((left, right) => (left.email ?? left.uid).localeCompare(right.email ?? right.uid, "de"));
+  }
+
+  async listInvites(zooId: string): Promise<PendingInvite[]> {
+    const snapshot = await getDocs(query(collection(this.firestore, "zoos", zooId, "invites"), where("acceptedAt", "==", null)));
+    const now = Date.now();
+    return snapshot.docs
+      .map((invite) => ({ inviteId: invite.id, email: String(invite.get("email")), role: ZooRoleSchema.safeParse(invite.get("role")), expiresAt: (invite.get("expiresAt") as Timestamp).toDate() }))
+      .filter((invite) => invite.role.success && invite.expiresAt.getTime() > now)
+      .map((invite) => ({ inviteId: invite.inviteId, email: invite.email, role: invite.role.data!, expiresAt: invite.expiresAt.toISOString() }))
+      .sort((left, right) => left.expiresAt.localeCompare(right.expiresAt));
+  }
+
+  async revokeInvite(zooId: string, inviteId: string): Promise<void> {
+    await deleteDoc(doc(this.firestore, "zoos", zooId, "invites", inviteId));
+  }
+}
+
+export type FirebaseSession = { auth: AuthService; memberships: MembershipRepository; admin: ZooAdminService };
+
+/** Region of the Cloud Functions (functions/src/index.ts). */
+const FUNCTIONS_REGION = "europe-west3";
 
 export function createFirebaseSession(settings: FirebaseSettings): FirebaseSession {
   const app = initializeApp({
@@ -97,9 +189,15 @@ export function createFirebaseSession(settings: FirebaseSettings): FirebaseSessi
   const auth = getAuth(app);
   auth.languageCode = "de";
   const firestore = getFirestore(app);
+  const functions = getFunctions(app, FUNCTIONS_REGION);
   if (settings.useEmulators) {
     connectAuthEmulator(auth, `http://${EMULATOR_HOST}:9099`, { disableWarnings: true });
     connectFirestoreEmulator(firestore, EMULATOR_HOST, 8080);
+    connectFunctionsEmulator(functions, EMULATOR_HOST, 5001);
   }
-  return { auth: new FirebaseAuthService(auth), memberships: new FirebaseMembershipRepository(firestore) };
+  return {
+    auth: new FirebaseAuthService(auth),
+    memberships: new FirebaseMembershipRepository(firestore),
+    admin: new FirebaseZooAdminService(firestore, functions),
+  };
 }

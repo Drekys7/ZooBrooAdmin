@@ -5,7 +5,7 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'backups', 'prepared-assets', 'public', 'scripts/illustrator'] },
+  { ignores: ['dist', 'node_modules', 'backups', 'prepared-assets', 'public', 'scripts/illustrator', 'functions/lib'] },
   {
     files: ['**/*.{ts,tsx}'],
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
