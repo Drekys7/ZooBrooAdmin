@@ -1,5 +1,5 @@
 import { useState, type ComponentType } from 'react'
-import { Building2, CalendarDays, ChevronsUpDown, Images, Layers, LogOut, MapPin, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, Users } from 'lucide-react'
+import { Building2, CalendarDays, Check, ChevronsUpDown, Images, Layers, LogOut, MapPin, PanelLeftClose, PanelLeftOpen, Plus, SlidersHorizontal, Users } from 'lucide-react'
 import { membershipLabel } from '../application'
 import { useSessionStore } from '../store/sessionStore'
 import { SECTION_LABELS, useTeamZoo, type AppSection } from './app-sections'
@@ -36,6 +36,7 @@ export function AppSidebar({ section, onSection, counts = {}, localZooName }: Ap
   const user = useSessionStore((state) => state.user)
   const memberships = useSessionStore((state) => state.memberships)
   const switchZoo = useSessionStore((state) => state.switchZoo)
+  const openZoo = useSessionStore((state) => state.openZoo)
   const signOut = useSessionStore((state) => state.signOut)
   const teamZoo = useTeamZoo()
   const [expanded, setExpanded] = useState(readExpanded)
@@ -53,18 +54,37 @@ export function AppSidebar({ section, onSection, counts = {}, localZooName }: Ap
 
   return (
     <aside className={`app-sidebar${expanded ? '' : ' is-collapsed'}`} aria-label="Hauptnavigation">
-      <button type="button" className="app-sidebar__zoo" onClick={() => setZooMenuOpen((open) => !open)} aria-expanded={zooMenuOpen} aria-label={`${zooName} · ${zooDetail}`}>
-        <span className="app-sidebar__logo"><img src="/zooweb/icons/paw.png" alt="" /></span>
-        <span className="app-sidebar__label app-sidebar__zoo-text"><strong>{zooName}</strong><small>{zooDetail}</small></span>
-        <ChevronsUpDown className="app-sidebar__label" size={15} aria-hidden />
-        <span className="app-sidebar__tip" aria-hidden>{zooName}</span>
-      </button>
-      {zooMenuOpen && <>
+      {canSwitch ? (
+        <button type="button" className={`app-sidebar__zoo is-switchable${zooMenuOpen ? ' is-open' : ''}`} onClick={() => setZooMenuOpen((open) => !open)} aria-expanded={zooMenuOpen} aria-haspopup="menu" aria-label={`${zooName} · ${zooDetail} · Zoo wechseln`}>
+          <span className="app-sidebar__logo"><img src="/zooweb/icons/paw.png" alt="" /></span>
+          <span className="app-sidebar__label app-sidebar__zoo-text"><strong>{zooName}</strong><small>{zooDetail}</small></span>
+          <ChevronsUpDown className="app-sidebar__label" size={15} aria-hidden />
+          <span className="app-sidebar__tip" aria-hidden>{zooName} · Zoo wechseln</span>
+        </button>
+      ) : (
+        <div className="app-sidebar__zoo" title={`${zooName} · ${zooDetail}`}>
+          <span className="app-sidebar__logo"><img src="/zooweb/icons/paw.png" alt="" /></span>
+          <span className="app-sidebar__label app-sidebar__zoo-text"><strong>{zooName}</strong><small>{zooDetail}</small></span>
+          <span className="app-sidebar__tip" aria-hidden>{zooName}</span>
+        </div>
+      )}
+      {zooMenuOpen && canSwitch && <>
         <div className="app-sidebar__scrim" onMouseDown={() => setZooMenuOpen(false)} />
-        <div className="app-sidebar__menu" role="menu">
-          <div className="app-sidebar__menu-head"><strong>{zooName}</strong><small>{zooDetail}</small></div>
-          {canSwitch && <button type="button" role="menuitem" onClick={switchZoo}>{user?.platformAdmin ? 'Zoo wechseln oder anlegen' : 'Anderen Zoo öffnen'}</button>}
-          {!canSwitch && <p>{firebase ? 'Sie haben Zugriff auf diesen Zoo.' : 'Lokaler Modus ohne Anmeldung.'}</p>}
+        <div className="zoo-menu" role="menu" aria-label="Zoo wechseln">
+          <span className="zoo-menu__title">Zoo wechseln</span>
+          <div className="zoo-menu__list">
+            {memberships.map((entry) => {
+              const current = entry.zooId === zoo?.zooId
+              return (
+                <button key={entry.zooId} type="button" role="menuitemradio" aria-checked={current} className={`zoo-menu__zoo${current ? ' is-current' : ''}`} onClick={() => { if (current) setZooMenuOpen(false); else openZoo(entry.zooId) }}>
+                  <span className="zoo-menu__initial" aria-hidden>{entry.zooName.charAt(0).toUpperCase()}</span>
+                  <span className="zoo-menu__text"><strong>{entry.zooName}</strong><small>{membershipLabel(entry)}</small></span>
+                  {current && <Check size={16} aria-hidden />}
+                </button>
+              )
+            })}
+          </div>
+          {user?.platformAdmin && <button type="button" role="menuitem" className="zoo-menu__create" onClick={switchZoo}><Plus size={16} aria-hidden />Neuen Zoo anlegen</button>}
         </div>
       </>}
 

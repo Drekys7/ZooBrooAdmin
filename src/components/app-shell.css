@@ -20,12 +20,23 @@
 .app-sidebar__account-text strong { font-size: 12.5px; }
 .app-sidebar__zoo-text small, .app-sidebar__account-text small { color: var(--muted); font-size: 12px; }
 .app-sidebar__scrim { position: fixed; inset: 0; z-index: 1; }
-.app-sidebar__menu { position: absolute; top: 66px; left: 12px; z-index: 2; display: flex; flex-direction: column; gap: 4px; width: 240px; padding: 8px; border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: 0 18px 40px rgba(22, 31, 26, .16); }
-.app-sidebar__menu-head { display: flex; flex-direction: column; padding: 6px 8px 8px; border-bottom: 1px solid var(--line); }
-.app-sidebar__menu-head small, .app-sidebar__menu p { color: var(--muted); font-size: 12px; }
-.app-sidebar__menu p { margin: 4px 8px; }
-.app-sidebar__menu button { padding: 9px 10px; border: 0; border-radius: 9px; color: var(--leaf-dark); background: transparent; font-weight: 700; text-align: left; cursor: pointer; }
-.app-sidebar__menu button:hover { background: #eceee7; }
+div.app-sidebar__zoo { cursor: default; }
+.app-sidebar__zoo.is-switchable:hover { border-color: rgba(47, 125, 89, .35); }
+.app-sidebar__zoo.is-open .app-sidebar__tip { display: none !important; }
+.zoo-menu { position: absolute; top: 10px; left: calc(100% + 8px); z-index: 2; display: flex; flex-direction: column; width: 290px; max-height: min(520px, calc(100vh - 40px)); padding: 8px; border: 1px solid var(--line); border-radius: 16px; background: #fff; box-shadow: 0 22px 50px rgba(22, 31, 26, .18); }
+.zoo-menu__title { padding: 8px 10px 6px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.zoo-menu__list { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow: auto; }
+.zoo-menu__zoo { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 10px; color: var(--ink); background: transparent; text-align: left; cursor: pointer; }
+.zoo-menu__zoo:hover { background: #f1f3ed; }
+.zoo-menu__zoo.is-current { background: #e8f1ec; }
+.zoo-menu__zoo svg { flex: none; color: var(--leaf); }
+.zoo-menu__initial { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 9px; color: var(--leaf-dark); background: #e3ebe5; font-size: 14px; font-weight: 800; }
+.zoo-menu__zoo.is-current .zoo-menu__initial { color: #fff; background: var(--leaf); }
+.zoo-menu__text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.zoo-menu__text strong { overflow: hidden; font-size: 13.5px; text-overflow: ellipsis; white-space: nowrap; }
+.zoo-menu__text small { color: var(--muted); font-size: 12px; }
+.zoo-menu__create { display: flex; align-items: center; gap: 10px; margin-top: 6px; padding: 10px; border: 0; border-top: 1px solid var(--line); border-radius: 0 0 10px 10px; color: var(--leaf-dark); background: transparent; font-weight: 700; text-align: left; cursor: pointer; }
+.zoo-menu__create:hover { background: #f1f3ed; }
 .app-sidebar__nav { display: flex; flex: 1; flex-direction: column; gap: 14px; width: 100%; min-height: 0; overflow: visible; }
 .app-sidebar__group { display: flex; flex-direction: column; gap: 2px; }
 .app-sidebar.is-collapsed .app-sidebar__group { align-items: center; }

@@ -137,6 +137,19 @@ describe('session store', () => {
     expect(broken.store.getState()).toMatchObject({ status: 'error', error: 'Firebase ist nicht konfiguriert' })
   })
 
+  it('opens another zoo of the list directly and ignores unknown or current zoos', async () => {
+    const { store, services, storage, reload } = setup({ services: fakeServices([zooA, zooB]), storage: memoryStorage({ 'zoobroo.selectedZooId': 'zoo-a' }) })
+    await store.getState().start()
+    services.emit(user)
+    await settle()
+    store.getState().openZoo('zoo-a')
+    store.getState().openZoo('zoo-x')
+    expect(reload).not.toHaveBeenCalled()
+    store.getState().openZoo('zoo-b')
+    expect(storage.getItem('zoobroo.selectedZooId')).toBe('zoo-b')
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
   it('forgets the zoo and reloads on sign-out and zoo switch', async () => {
     const { store, services, storage, reload } = setup({ storage: memoryStorage({ 'zoobroo.selectedZooId': 'zoo-a' }) })
     await store.getState().start()

@@ -5,11 +5,12 @@ import { AppSidebar } from './AppSidebar'
 
 const signOut = vi.fn(async () => undefined)
 const switchZoo = vi.fn()
+const openZoo = vi.fn()
 
 beforeEach(() => {
   window.localStorage.clear()
-  signOut.mockClear(); switchZoo.mockClear()
-  useSessionStore.setState({ mode: 'local', status: 'ready', user: null, memberships: [], zoo: null, signOut, switchZoo })
+  signOut.mockClear(); switchZoo.mockClear(); openZoo.mockClear()
+  useSessionStore.setState({ mode: 'local', status: 'ready', user: null, memberships: [], zoo: null, signOut, switchZoo, openZoo })
 })
 
 afterEach(cleanup)
@@ -38,12 +39,13 @@ describe('AppSidebar', () => {
 
   it('shows the local zoo without team and sign-out in the local mode', () => {
     renderSidebar()
-    expect(screen.getByRole('button', { name: 'Naturwelten Zoo · Lokale Datenbank' })).toBeInTheDocument()
+    expect(screen.getByTitle('Naturwelten Zoo · Lokale Datenbank')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Zoo wechseln/ })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Team' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Abmelden' })).toBeNull()
   })
 
-  it('offers team, zoo switch and sign-out to owners in the Firebase mode', () => {
+  it('lets people with several zoos open another zoo directly', () => {
     useSessionStore.setState({
       mode: 'firebase',
       user: { uid: 'u1', email: 'owner@zoo-a.test', platformAdmin: false },
@@ -52,14 +54,16 @@ describe('AppSidebar', () => {
     })
     renderSidebar()
     expect(screen.getByRole('button', { name: 'Team' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Zoo A · Inhaber' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Anderen Zoo öffnen' }))
-    expect(switchZoo).toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Zoo A · Inhaber · Zoo wechseln' }))
+    expect(screen.getByRole('menuitemradio', { name: /Zoo A/ })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.queryByRole('menuitem', { name: 'Neuen Zoo anlegen' })).toBeNull()
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Zoo B/ }))
+    expect(openZoo).toHaveBeenCalledWith('zoo-b')
     fireEvent.click(screen.getByRole('button', { name: 'Abmelden' }))
     expect(signOut).toHaveBeenCalled()
   })
 
-  it('hides the team for editors', () => {
+  it('shows the only zoo without a switch and hides the team for editors', () => {
     useSessionStore.setState({
       mode: 'firebase',
       user: { uid: 'u2', email: 'editor@zoo-a.test', platformAdmin: false },
@@ -68,7 +72,20 @@ describe('AppSidebar', () => {
     })
     renderSidebar()
     expect(screen.queryByRole('button', { name: 'Team' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Zoo A · Bearbeiter' }))
-    expect(screen.queryByRole('menuitem')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Zoo wechseln/ })).toBeNull()
+    expect(screen.getByTitle('Zoo A · Bearbeiter')).toBeInTheDocument()
+  })
+
+  it('offers platform administrators every zoo and a new zoo', () => {
+    useSessionStore.setState({
+      mode: 'firebase',
+      user: { uid: 'p1', email: 'platform@zoobroo.test', platformAdmin: true },
+      zoo: { zooId: 'zoo-a', zooName: 'Zoo A', role: 'viewer', viaPlatform: true },
+      memberships: [{ zooId: 'zoo-a', zooName: 'Zoo A', role: 'viewer', viaPlatform: true }],
+    })
+    renderSidebar()
+    fireEvent.click(screen.getByRole('button', { name: 'Zoo A · Plattformzugriff · Zoo wechseln' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Neuen Zoo anlegen' }))
+    expect(switchZoo).toHaveBeenCalled()
   })
 })

@@ -23,6 +23,8 @@ export type SessionState = {
   signOut: () => Promise<void>
   selectZoo: (zooId: string) => void
   switchZoo: () => void
+  /** Opens another zoo of the list directly (full reload, like switchZoo). */
+  openZoo: (zooId: string) => void
   /** Accepts the open invitation; a new account needs the password chosen on the invitation page. */
   acceptInvite: (password?: string) => Promise<void>
   dismissInvite: () => void
@@ -148,6 +150,12 @@ export function createSessionStore(dependencies: SessionDependencies) {
 
       switchZoo: () => {
         dependencies.storage.removeItem(SELECTED_ZOO_KEY)
+        dependencies.reload()
+      },
+
+      openZoo: (zooId) => {
+        if (zooId === get().zoo?.zooId || !get().memberships.some((entry) => entry.zooId === zooId)) return
+        dependencies.storage.setItem(SELECTED_ZOO_KEY, zooId)
         dependencies.reload()
       },
 
