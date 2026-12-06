@@ -57,7 +57,7 @@
 
 **Следующий шаг:** шаг 6 плана Firebase — публикация на сервере (Callable Function: снимок через `buildPublishedSnapshot`, копия ассетов в `published/`, тайлы и превью через sharp, `publicMaps/{zooId}`). Шаги 0–5 сделаны (шаг 5 — 2026-12-06, см. ниже).
 
-**Шаг 5, сделан 2026-12-06:** черновик и медиа зоопарка в Firestore и Storage (режим `VITE_BACKEND=firebase`).
+**Шаг 5, сделан 2026-12-06 (закоммичено и запушено, `46b3a03`):** черновик и медиа зоопарка в Firestore и Storage (режим `VITE_BACKEND=firebase`). Результат CI на GitHub после пуша не проверен.
 - Структура: `zoos/{zooId}/maps/{projectId}` — поля проекта, `categoryOrder`/`itemOrder`/`eventOrder`, `draftRevision`; под ним `categories|items|events/{id}` — по документу на запись. Медиа: метаданные `zoos/{zooId}/assets/{assetId}` (+ `storagePath`), файл `zoos/{zooId}/draft-assets/{assetId}/{8 символов}-{имя}` в Storage. id в именах документов URI-кодируются (`firestore-paths.ts`), настоящий id — внутри данных.
 - `src/infrastructure/firebase/`: `firebase-content-repository.ts` (сохраняет только изменённые записи — диф с последним прочитанным/записанным состоянием; транзакция проверяет `draftRevision`, иначе `DraftConflictError` из `application/repositories.ts`; сохранения в очереди; >450 записей — первая порция в транзакции, остальное батчами; записи вне `*Order` игнорируются), `firebase-asset-repository.ts`, `firebase-repositories.ts` (фабрика), `firestore-paths.ts` (немецкие ошибки «… nicht erlaubt: Ihre Rolle …»). Сессия Firebase отдаёт `repositories`; `sessionStore.repositories` → `App` → `editor.initialize(zooId, repositories)`.
 - **Публикации в режиме Firebase пока в IndexedDB браузера** (по зоопарку) — до шага 6.
@@ -292,7 +292,7 @@ npm run build
 Новые записи — сверху. Кратко: что сделано, что осталось.
 
 ### 2026-12-06 (Firebase, шаг 5)
-- Черновик и медиа в Firestore/Storage, конфликт ревизий, правила под новую структуру, контрактные тесты для Firebase в эмуляторах (71 тест), проверено в браузере (owner, viewer, локальный режим). Публикации пока в браузере до шага 6. Подробности — раздел 2.
+- Черновик и медиа в Firestore/Storage, конфликт ревизий, правила под новую структуру, контрактные тесты для Firebase в эмуляторах (71 тест), проверено в браузере (owner, viewer, локальный режим). Публикации пока в браузере до шага 6. Подробности — раздел 2. Закоммичено и запушено `46b3a03`.
 
 ### 2026-12-06 (оформление и зум по категориям для посетителей) — закоммичено и запушено, оба репозитория
 - Перед коммитом проверено: админка `tsc -b`, lint 0 ошибок/36, 34 файла / 253 теста, build; клиент `tsc -b`, 101 тест, build. `zones.ts` и `published-zoo-map.ts` в клиенте совпадают с админкой; `models.ts` отличается намеренно (`zones`: в клиенте публичная `ZoneSettingsSchema`, в админке `EditorZoneSettingsSchema`). Мелочь: ползунок «Ausblenden ab Zoom» у категории зон начинается со 100 %, хотя схема допускает от 10 %.
