@@ -36,7 +36,7 @@ import 'leaflet/dist/leaflet.css';
 import './map-canvas.css';
 import { FontSettings } from './FontSettings';
 import { useMapFont } from './useMapFont';
-import { showZones, zoneAppearance, zoneTitle } from '../domain/zones';
+import { effectiveZoneAppearance, showZones, zoneShown, zoneTitle } from '../domain/zones';
 
 export interface NormalizedPosition {
   x: number;
@@ -61,7 +61,9 @@ export interface MapCanvasProps {
   mapSettings?: MapSettings;
   zoneEditMode?: boolean;
   selectedZoneId?: string | null;
-  onSelectZone?: (id: string) => void;
+  /** All selected zones; only a single selected zone can be dragged. */
+  selectedZoneIds?: readonly string[];
+  onSelectZone?: (id: string, options?: { additive: boolean }) => void;
   onMoveZone?: (id: string, position: NormalizedPosition) => void;
   fontAssetUrls?: Record<string, string>;
   fontAssetNames?: Record<string, string>;
@@ -661,6 +663,7 @@ export function MapCanvas({
   mapSettings = DEFAULT_VIEW_SETTINGS,
   zoneEditMode = false,
   selectedZoneId,
+  selectedZoneIds,
   onSelectZone,
   onMoveZone,
   fontAssetUrls,
@@ -1162,11 +1165,13 @@ export function MapCanvas({
     const map = mapRef.current;
     if (!map || !backgroundUrl || !zonesVisible) return;
     const markers: L.Marker[] = [];
-    const appearance = zoneAppearance(mapSettings.zones);
+    const zoneSelection = new Set(selectedZoneIds ?? (selectedZoneId ? [selectedZoneId] : []));
     for (const zone of mapSettings.zones?.labels ?? []) {
-      if (!editingZones && (!zone.visible || !zone.title.trim())) continue;
+      const shown = zoneShown(mapSettings.zones, zone);
+      if (!editingZones && (!shown || !zone.title.trim())) continue;
+      const appearance = effectiveZoneAppearance(mapSettings.zones, zone);
       const label = document.createElement('span');
-      label.className = `map-zone-label${editingZones && selectedZoneId === zone.id ? ' is-selected' : ''}`;
+      label.className = `map-zone-label${editingZones && zoneSelection.has(zone.id) ? ' is-selected' : ''}`;
       label.textContent = zoneTitle(zone, renderLocale, defaultLocale);
       Object.assign(label.style, {
         fontFamily: zoneFontFamily, fontSize: `${appearance.fontSize}px`, fontWeight: String(appearance.fontWeight),
@@ -1174,19 +1179,20 @@ export function MapCanvas({
         color: appearance.textColor, backgroundColor: appearance.backgroundColor,
         border: appearance.borderWidth === 0 ? 'none' : `${appearance.borderWidth}px solid ${appearance.borderColor}`, borderRadius: `${appearance.borderRadius}px`,
         padding: `${appearance.paddingY}px ${appearance.paddingX}px`, maxWidth: `${appearance.maxWidth}px`,
-        opacity: editingZones && !zone.visible ? '.5' : '1',
+        opacity: editingZones && !shown ? '.5' : '1',
         cursor: phonePreview ? 'pointer' : '',
       });
       const marker = L.marker(positionToLatLng(zone.position, safeDimension(backgroundWidth), safeDimension(backgroundHeight)), {
         icon: L.divIcon({ html: label, className: 'map-zone-anchor', iconSize: [0, 0], iconAnchor: [0, 0] }),
-        draggable: editingZones && !disabled && selectedZoneId === zone.id,
+        draggable: editingZones && !disabled && zoneSelection.size === 1 && zoneSelection.has(zone.id),
         interactive: phonePreview || (editingZones && !disabled), keyboard: phonePreview || (editingZones && !disabled),
         bubblingMouseEvents: false,
         title: label.textContent, zIndexOffset: 500,
       }).addTo(map);
-      marker.on('click', () => {
+      marker.on('click', (event: L.LeafletMouseEvent) => {
         if (!phonePreview) {
-          if (!disabled) onSelectZone?.(zone.id);
+          const original = event.originalEvent;
+          if (!disabled) onSelectZone?.(zone.id, { additive: Boolean(original && (original.shiftKey || original.ctrlKey || original.metaKey)) });
           return;
         }
         const bounds = boundsRef.current;
@@ -1209,7 +1215,7 @@ export function MapCanvas({
       markers.push(marker);
     }
     return () => { markers.forEach(marker => marker.removeFrom(map)); };
-  }, [zonesVisible, editingZones, phonePreview, mapSettings, selectedZoneId, zoneFontFamily, backgroundUrl, backgroundWidth, backgroundHeight, renderLocale, defaultLocale, disabled, onSelectZone, onMoveZone]);
+  }, [zonesVisible, editingZones, phonePreview, mapSettings, selectedZoneId, selectedZoneIds, zoneFontFamily, backgroundUrl, backgroundWidth, backgroundHeight, renderLocale, defaultLocale, disabled, onSelectZone, onMoveZone]);
 
   useEffect(() => {
     const map = mapRef.current;

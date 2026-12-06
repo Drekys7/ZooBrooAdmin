@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_ZONES, ZoneSchema, ZoneSettingsSchema, showZones, zoneAppearance } from '../domain/zones'
+import { DEFAULT_ZONES, ZoneSchema, ZoneSettingsSchema, effectiveZoneAppearance, publishedZoneSettings, showZones, zoneAppearance } from '../domain/zones'
 import { createEmptyProject } from '../domain'
 import { buildPublishedSnapshot, exportProjectToJson, importProjectFromJson, setBackground, updateMapSettings } from '../application'
 import { DEFAULT_TYPOGRAPHY } from '../domain/typography'
@@ -40,5 +40,21 @@ describe('zone layer', () => {
     expect(published.mapSettings.zones?.labels).toEqual(project.mapSettings.zones?.labels)
     expect(published.mapSettings.zones?.typography?.regular?.url).toBe('https://example.org/zone-font')
     expect(published.mapSettings.typography).toBeUndefined()
+  })
+  it('keeps zone categories in the admin and hides the zones of a hidden category when publishing', () => {
+    const settings = {
+      ...DEFAULT_ZONES,
+      appearance: zoneAppearance({ labels: [zone] }),
+      categories: [{ id: 'worlds', name: 'Themenwelten', visible: false, appearance: { backgroundColor: '#2F7D59' }, hideAtZoom: 1.4 }],
+      labels: [{ ...zone, categoryId: 'worlds', appearanceOverride: { fontSize: 30 } }, { ...zone, id: 'free' }],
+    }
+    expect(effectiveZoneAppearance(settings, settings.labels[0]!)).toMatchObject({ backgroundColor: '#2F7D59', fontSize: 30 })
+    expect(showZones({ ...settings, labels: [settings.labels[0]!] }, .5)).toBe(false)
+    const project = updateMapSettings(setBackground(createEmptyProject(), { assetId: 'map', width: 1000, height: 600 }), { patch: { zones: settings } })
+    expect(importProjectFromJson(exportProjectToJson(project)).mapSettings.zones?.categories?.[0]?.hideAtZoom).toBe(1.4)
+    const published = publishedZoneSettings(project.mapSettings.zones!)
+    expect(published).not.toHaveProperty('categories')
+    expect(published.labels.map((label) => [label.id, label.visible, 'categoryId' in label, 'appearanceOverride' in label])).toEqual([['kajanaland', false, false, false], ['free', true, false, false]])
+    expect(ZoneSettingsSchema.strict().safeParse(buildPublishedSnapshot(project, 1).mapSettings.zones).success).toBe(true)
   })
 })

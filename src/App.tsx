@@ -24,8 +24,8 @@ import { localizeCategory, localizeEvent, localizeFact, localizeItem, localizePr
 import './styles.css'
 import './components/zones.css'
 import { validateFont } from './domain/typography'
-import { DEFAULT_ZONES, ZoneSchema, type Zone } from './domain/zones'
-import { ZoneSidebar, ZoneInspector } from './components/ZoneEditor'
+import { DEFAULT_ZONES, ZoneCategorySchema, ZoneSchema, type Zone } from './domain/zones'
+import { ALL_ZONES_ID, ZoneInspector, ZoneSidebar, type ZoneSelection } from './components/ZoneEditor'
 
 type AssetSelectionField = 'factIconAssetId' | 'imageGallery' | 'iconAssetId' | 'categoryIconAssetId' | 'backgroundAssetId' | 'profileLogoAssetId'
 
@@ -41,7 +41,9 @@ function App({ zooId }: { zooId: string }) {
   const zoneMode = section === 'zones'
   const mapSection = section === 'points' || section === 'zones'
   const [publishOpen, setPublishOpen] = useState(false)
-  const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null)
+  const [zoneSelection, setZoneSelection] = useState<ZoneSelection>({ zoneIds: [], category: null })
+  const [zoneFilter, setZoneFilter] = useState<string | null>(null)
+  const selectedZoneId = zoneSelection.zoneIds.length === 1 ? zoneSelection.zoneIds[0]! : null
   const [addingZone, setAddingZone] = useState(false)
   useColorEditHistory(editor.beginContinuousEdit, editor.endContinuousEdit)
   const [factIconManagerOpen, setFactIconManagerOpen] = useState(false)
@@ -333,7 +335,23 @@ function App({ zooId }: { zooId: string }) {
     const current = useEditorStore.getState().project?.mapSettings.zones ?? DEFAULT_ZONES
     editor.updateMapSettings({ zones: { ...current, labels: current.labels.map(zone => zone.id === id ? { ...zone, ...patch } : zone) } })
   }
-  const selectZone = (zone: Zone) => { setSelectedZoneId(zone.id); setMapFocusRequest({ requestId: ++mapFocusRequestId.current, position: zone.position }) }
+  const setZones = (settings: typeof zones) => editor.updateMapSettings({ zones: settings })
+  const pickZone = (id: string, additive = false, focus = false) => {
+    if (additive) setZoneSelection((current) => ({ category: null, zoneIds: current.zoneIds.includes(id) ? current.zoneIds.filter((entry) => entry !== id) : [...current.zoneIds, id] }))
+    else setZoneSelection({ zoneIds: [id], category: null })
+    const zone = zones.labels.find((entry) => entry.id === id)
+    if (focus && !additive && zone) setMapFocusRequest({ requestId: ++mapFocusRequestId.current, position: zone.position })
+  }
+  const pickZoneCategory = (id: string) => { setZoneSelection({ zoneIds: [], category: id }); setZoneFilter(id === ALL_ZONES_ID ? null : id) }
+  const addZoneCategory = () => {
+    const category = ZoneCategorySchema.parse({ id: crypto.randomUUID(), name: 'Neue Zonenkategorie' })
+    setZones({ ...zones, categories: [...(zones.categories ?? []), category] })
+    pickZoneCategory(category.id)
+  }
+  const toggleZoneCategory = (id: string) => {
+    if (id === ALL_ZONES_ID) return setZones({ ...zones, enabled: !zones.enabled })
+    setZones({ ...zones, categories: (zones.categories ?? []).map((category) => category.id === id ? { ...category, visible: !category.visible } : category) })
+  }
   const profile = projectProfile(project)
   const saveProfile = ({ name, openingHours, ...shared }: ZooProfileDraft) => {
     // Name and opening hours belong to the edited language; the main language also keeps the fallback values.
@@ -407,7 +425,20 @@ function App({ zooId }: { zooId: string }) {
       <div className="app-content">
       <main className="main-grid" hidden={!mapSection}>
         <div className="content-sidebar">
-        {zoneMode ? <ZoneSidebar locale={contentLocale} defaultLocale={project.defaultLocale} maxZoomScale={project.mapSettings.maxZoomScale} settings={zones} selectedId={selectedZoneId} onSelect={selectZone} onAdd={() => setAddingZone(!addingZone)} adding={addingZone} onChange={settings => editor.updateMapSettings({ zones: settings })} fontUrls={editor.assetUrls} fontNames={fontNames} onFontUpload={uploadFont}/> : <LeftSidebar
+        {zoneMode ? <ZoneSidebar
+          locale={contentLocale}
+          defaultLocale={project.defaultLocale}
+          settings={zones}
+          selection={zoneSelection}
+          filter={zoneFilter}
+          adding={addingZone}
+          onPickCategory={pickZoneCategory}
+          onAddCategory={addZoneCategory}
+          onToggleCategory={toggleZoneCategory}
+          onPickZone={(id, additive) => pickZone(id, additive, true)}
+          onClearSelection={() => setZoneSelection({ zoneIds: [], category: null })}
+          onAdd={() => setAddingZone(!addingZone)}
+        /> : <LeftSidebar
           categories={localizedCategories}
           items={localizedItems}
           selectedItemId={editor.selectedItemId}
@@ -443,7 +474,8 @@ function App({ zooId }: { zooId: string }) {
             mapSettings={project.mapSettings}
             zoneEditMode={zoneMode}
             selectedZoneId={selectedZoneId}
-            onSelectZone={setSelectedZoneId}
+            selectedZoneIds={zoneSelection.zoneIds}
+            onSelectZone={(id, options) => pickZone(id, options?.additive)}
             onMoveZone={(id, position) => updateZone(id, { position })}
             fontAssetUrls={editor.assetUrls}
             fontAssetNames={Object.fromEntries(editor.assets.filter(asset => asset.kind === 'font').map(asset => [asset.id, asset.name]))}
@@ -476,9 +508,10 @@ function App({ zooId }: { zooId: string }) {
             onAddGroupMember={addGroupMember}
             onAdd={position => {
               if (!zoneMode) { editor.createItemAt(position); return }
-              const zone = ZoneSchema.parse({ id: crypto.randomUUID(), title: 'Neue Zone', position })
-              editor.updateMapSettings({ zones: { ...zones, labels: [...zones.labels, zone] } })
-              setSelectedZoneId(zone.id); setAddingZone(false)
+              const categoryId = zoneFilter && zones.categories?.some((category) => category.id === zoneFilter) ? zoneFilter : undefined
+              const zone = { ...ZoneSchema.parse({ id: crypto.randomUUID(), title: 'Neue Zone', position }), ...(categoryId ? { categoryId } : {}) }
+              setZones({ ...zones, labels: [...zones.labels, zone] })
+              setZoneSelection({ zoneIds: [zone.id], category: null }); setAddingZone(false)
             }}
             onMove={editor.moveItem}
             onDragPreview={editor.previewMoveItem}
@@ -489,12 +522,31 @@ function App({ zooId }: { zooId: string }) {
             onSettingsEditEnd={editor.endContinuousEdit}
           />
         </section>
-        {zoneMode ? <ZoneInspector zone={zones.labels.find(zone => zone.id === selectedZoneId)} locale={contentLocale} defaultLocale={project.defaultLocale} onChange={patch => { if (selectedZoneId) updateZone(selectedZoneId, patch) }} onDelete={() => { editor.updateMapSettings({ zones: { ...zones, labels: zones.labels.filter(zone => zone.id !== selectedZoneId) } }); setSelectedZoneId(null) }} onDuplicate={() => {
-          const source = zones.labels.find(zone => zone.id === selectedZoneId)
-          if (!source) return
-          const zone = { ...source, id: crypto.randomUUID(), title: `${source.title} (Kopie)`, position: { x: Math.min(1, source.position.x + .03), y: Math.min(1, source.position.y + .03) } }
-          editor.updateMapSettings({ zones: { ...zones, labels: [...zones.labels, zone] } }); setSelectedZoneId(zone.id)
-        }}/> : selectedItems.length > 1 ? <BulkItemInspector
+        {zoneMode ? <ZoneInspector
+          settings={zones}
+          selection={zoneSelection}
+          locale={contentLocale}
+          defaultLocale={project.defaultLocale}
+          maxZoomScale={project.mapSettings.maxZoomScale}
+          fontUrls={editor.assetUrls}
+          fontNames={fontNames}
+          onFontUpload={uploadFont}
+          onChange={setZones}
+          onSelectZones={(ids) => setZoneSelection({ zoneIds: ids, category: null })}
+          onClear={() => setZoneSelection({ zoneIds: [], category: null })}
+          onDuplicate={(id) => {
+            const source = zones.labels.find((zone) => zone.id === id)
+            if (!source) return
+            const zone = { ...source, id: crypto.randomUUID(), title: `${source.title} (Kopie)`, position: { x: Math.min(1, source.position.x + .03), y: Math.min(1, source.position.y + .03) } }
+            setZones({ ...zones, labels: [...zones.labels, zone] }); setZoneSelection({ zoneIds: [zone.id], category: null })
+          }}
+          onDeleteZones={(ids) => { setZones({ ...zones, labels: zones.labels.filter((zone) => !ids.includes(zone.id)) }); setZoneSelection({ zoneIds: [], category: null }); toast(ids.length > 1 ? `${ids.length} Zonen gelöscht` : 'Zone gelöscht', 'info') }}
+          onDeleteCategory={(id) => {
+            setZones({ ...zones, categories: (zones.categories ?? []).filter((category) => category.id !== id), labels: zones.labels.map(({ categoryId, ...zone }) => categoryId === id ? zone : { ...zone, ...(categoryId ? { categoryId } : {}) }) })
+            setZoneSelection({ zoneIds: [], category: null }); setZoneFilter(null)
+            toast('Zonenkategorie gelöscht, ihre Zonen bleiben erhalten', 'info')
+          }}
+        /> : selectedItems.length > 1 ? <BulkItemInspector
             items={selectedItems}
             categories={localizedCategories}
             onUpdate={(patch) => editor.updateItems(editor.selectedItemIds, patch)}

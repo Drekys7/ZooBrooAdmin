@@ -87,6 +87,15 @@
 .bulk-inspector .inspector-section h3 { margin: 0; }
 .category-select-items { margin: 0 18px 14px; }
 
+/* Zones with categories */
+.zone-sidebar .category-icon.zone-swatch { display: grid; place-items: center; color: var(--ink); border: 1px solid rgba(24, 32, 28, .2); }
+.zone-sidebar .item-dot.zone-dot { border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(24, 32, 28, .25); }
+.zone-inspector-section { display: flex; flex-direction: column; gap: 14px; }
+.zone-inspector-section h3 { margin: 0; }
+.zone-inspector-section .zone-help { padding: 0; margin: 0; }
+.zone-zoom-box { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: #f6f7f3; }
+.zone-zoom-box p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+
 /* Settings section */
 .settings-page { display: flex; flex-direction: column; gap: 14px; max-width: 880px; margin: 0 auto; }
 .settings-card { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 20px; padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }

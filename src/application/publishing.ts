@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zoneAppearance } from '../domain/zones';
+import { publishedZoneSettings, zoneAppearance } from '../domain/zones';
 import {
   categoryIconScale,
   categoryIconContentScale,
@@ -84,7 +84,7 @@ export function buildPublishedSnapshot(
       mapOutlineColor: project.mapSettings.mapOutlineColor,
       accentColor: project.mapSettings.accentColor,
       zones: project.mapSettings.zones ? {
-        ...project.mapSettings.zones,
+        ...publishedZoneSettings(project.mapSettings.zones),
         appearance: zoneAppearance(project.mapSettings.zones),
         typography: project.mapSettings.zones.typography ? {
           preset: project.mapSettings.zones.typography.preset,

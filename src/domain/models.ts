@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { TypographySchema } from './typography';
-import { ZoneSettingsSchema } from './zones';
+import { EditorZoneSettingsSchema } from './zones';
 
 export const CURRENT_SCHEMA_VERSION = 1 as const;
 export const DEFAULT_MAP_BACKGROUND_COLOR = "#DDDDDD";
@@ -68,7 +68,7 @@ export const MapBackgroundColorSchema = z
 export const MapSettingsSchema = z.object({
   factIcons: z.array(z.object({ id: EntityIdSchema, label: z.string().trim().min(1) })).optional(),
   accentColor: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
-  zones: ZoneSettingsSchema.optional(),
+  zones: EditorZoneSettingsSchema.optional(),
   typography: TypographySchema.optional(),
   minZoomScale: z.number().finite().positive().default(DEFAULT_MAP_SETTINGS.minZoomScale),
   maxZoomScale: z.number().finite().positive().default(DEFAULT_MAP_SETTINGS.maxZoomScale),

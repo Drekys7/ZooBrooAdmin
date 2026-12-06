@@ -4,7 +4,10 @@ import L from 'leaflet'
 import { MapCanvas, relativeZoomScale, unconstrainedFitZoom } from './MapCanvas'
 import { DEFAULT_MAP_SETTINGS, type MapItem } from '../domain'
 import { DEFAULT_ZONES, ZoneSchema } from '../domain/zones'
-import { ZoneSidebar, ZoneInspector } from './ZoneEditor'
+import { ALL_ZONES_ID, ZoneSidebar, ZoneInspector } from './ZoneEditor'
+
+const sidebarProps = { selection: { zoneIds: [], category: null }, filter: null, adding: false, onPickCategory: vi.fn(), onAddCategory: vi.fn(), onToggleCategory: vi.fn(), onPickZone: vi.fn(), onClearSelection: vi.fn(), onAdd: vi.fn() }
+const inspectorProps = { fontUrls: {}, fontNames: {}, onFontUpload: vi.fn(), onChange: vi.fn(), onSelectZones: vi.fn(), onClear: vi.fn(), onDuplicate: vi.fn(), onDeleteZones: vi.fn(), onDeleteCategory: vi.fn() }
 
 it('shows the selected content translation on the map, list and inspector and falls back when absent', async () => {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
@@ -13,12 +16,12 @@ it('shows the selected content translation on the map, list and inspector and fa
   let settings = { ...DEFAULT_ZONES, labels: [zone] }
   const view = (locale: string) => <>
     <MapCanvas backgroundUrl="/map.png" backgroundWidth={1000} backgroundHeight={600} items={[]} categories={[]} defaultLocale="de" contentLocale={locale} zoneEditMode mapSettings={{ ...DEFAULT_MAP_SETTINGS, zones: settings }}/>
-    <ZoneSidebar locale={locale} defaultLocale="de" settings={settings} selectedId={null} onSelect={vi.fn()} onAdd={vi.fn()} adding={false} onChange={vi.fn()} fontUrls={{}} fontNames={{}} onFontUpload={vi.fn()}/>
-    <ZoneInspector zone={zone} locale={locale} defaultLocale="de" onChange={vi.fn()} onDelete={vi.fn()} onDuplicate={vi.fn()}/>
+    <ZoneSidebar locale={locale} defaultLocale="de" settings={settings} {...sidebarProps}/>
+    <ZoneInspector settings={settings} selection={{ zoneIds: ['zone'], category: null }} locale={locale} defaultLocale="de" {...inspectorProps}/>
   </>
   const ui = render(view('en'))
   await waitFor(() => expect(ui.container.querySelector('.map-zone-label')).toHaveTextContent('English zone'))
-  expect(ui.container.querySelector('.zone-list')).toHaveTextContent('English zone')
+  expect(ui.container.querySelector('.zone-sidebar .item-list')).toHaveTextContent('English zone')
   expect(ui.getByRole('heading', { name: 'English zone' })).toBeInTheDocument()
   zone = { ...zone, translations: { en: 'Updated English name' } }
   settings = { ...settings, labels: [zone] }
@@ -27,18 +30,56 @@ it('shows the selected content translation on the map, list and inspector and fa
   for (const locale of ['de', 'fr']) {
     ui.rerender(view(locale))
     expect(ui.container.querySelector('.map-zone-label')).toHaveTextContent('Deutsche Zone')
-    expect(ui.container.querySelector('.zone-list')).toHaveTextContent('Deutsche Zone')
+    expect(ui.container.querySelector('.zone-sidebar .item-list')).toHaveTextContent('Deutsche Zone')
     expect(ui.getByRole('heading', { name: 'Deutsche Zone' })).toBeInTheDocument()
   }
 })
 
-it('updates the visitor zoom threshold from the left sidebar', () => {
+it('updates the visitor zoom threshold under all zones', () => {
   const change = vi.fn()
-  const ui = render(<ZoneSidebar settings={DEFAULT_ZONES} selectedId={null} onSelect={vi.fn()} onAdd={vi.fn()} adding={false} onChange={change} fontUrls={{}} fontNames={{}} onFontUpload={vi.fn()}/>)
+  const ui = render(<ZoneInspector settings={DEFAULT_ZONES} selection={{ zoneIds: [], category: ALL_ZONES_ID }} locale="de" defaultLocale="de" {...inspectorProps} onChange={change}/>)
   fireEvent.change(ui.getByRole('slider', { name: 'Umschaltpunkt' }), { target: { value: '150' } })
   expect(change).toHaveBeenLastCalledWith({ ...DEFAULT_ZONES, threshold: 1.5 })
   fireEvent.change(ui.getByRole('slider', { name: 'Schriftgröße' }), { target: { value: '32' } })
   expect(change.mock.lastCall?.[0].appearance.fontSize).toBe(32)
+})
+
+it('styles zones per category in the editor and selects all zones of a category', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)
+  const africa = { ...ZoneSchema.parse({ id: 'africa', title: 'Afrika', position: { x: .3, y: .4 } }), categoryId: 'worlds' }
+  const parking = ZoneSchema.parse({ id: 'parking', title: 'Parkplatz', position: { x: .7, y: .8 } })
+  const settings = { ...DEFAULT_ZONES, categories: [{ id: 'worlds', name: 'Themenwelten', visible: true, appearance: { backgroundColor: '#2f7d59' } }], labels: [africa, parking] }
+  const ui = render(<MapCanvas backgroundUrl="/map.png" backgroundWidth={1000} backgroundHeight={600} items={[]} categories={[]} zoneEditMode mapSettings={{ ...DEFAULT_MAP_SETTINGS, zones: settings }}/>)
+  await waitFor(() => expect(ui.container.querySelectorAll('.map-zone-label')).toHaveLength(2))
+  const [africaLabel, parkingLabel] = [...ui.container.querySelectorAll<HTMLElement>('.map-zone-label')]
+  expect(africaLabel!.style.backgroundColor).toBe('rgb(47, 125, 89)')
+  expect(parkingLabel!.style.backgroundColor).not.toBe('rgb(47, 125, 89)')
+  cleanup()
+
+  const selectZones = vi.fn()
+  const inspector = render(<ZoneInspector settings={settings} selection={{ zoneIds: [], category: 'worlds' }} locale="de" defaultLocale="de" {...inspectorProps} onSelectZones={selectZones}/>)
+  expect(inspector.getByRole('heading', { name: 'Themenwelten' })).toBeInTheDocument()
+  fireEvent.click(inspector.getByRole('button', { name: '1 Zone auswählen' }))
+  expect(selectZones).toHaveBeenCalledWith(['africa'])
+})
+
+it('adds zones with Shift and edits several zones at once', () => {
+  const zones = ['a', 'b'].map((id) => ZoneSchema.parse({ id, title: `Zone ${id}`, position: { x: .5, y: .5 } }))
+  const settings = { ...DEFAULT_ZONES, categories: [{ id: 'worlds', name: 'Themenwelten', visible: true }], labels: zones }
+  const pick = vi.fn()
+  const sidebar = render(<ZoneSidebar settings={settings} {...sidebarProps} selection={{ zoneIds: ['a'], category: null }} onPickZone={pick}/>)
+  fireEvent.click(sidebar.getByRole('button', { name: 'Zone b Ohne Kategorie' }), { shiftKey: true })
+  expect(pick).toHaveBeenCalledWith('b', true)
+  cleanup()
+
+  const change = vi.fn()
+  const inspector = render(<ZoneInspector settings={settings} selection={{ zoneIds: ['a', 'b'], category: null }} locale="de" defaultLocale="de" {...inspectorProps} onChange={change}/>)
+  expect(inspector.getByRole('heading', { name: '2 Zonen ausgewählt' })).toBeInTheDocument()
+  fireEvent.change(inspector.getByRole('combobox', { name: 'Zonenkategorie' }), { target: { value: 'worlds' } })
+  expect(change.mock.lastCall?.[0].labels.map((zone: { categoryId?: string }) => zone.categoryId)).toEqual(['worlds', 'worlds'])
+  fireEvent.click(inspector.getByRole('button', { name: 'Ausgeblendet' }))
+  expect(change.mock.lastCall?.[0].labels.every((zone: { visible: boolean }) => !zone.visible)).toBe(true)
 })
 
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
@@ -77,7 +118,7 @@ it('uses the selected editor layer at every zoom and automatic switching only in
   expect(label.querySelector('kajanaland')).toBeNull()
   expect(container.querySelectorAll('.leaflet-marker-icon')).toHaveLength(1)
   fireEvent.click(label)
-  expect(select).toHaveBeenCalledWith('zone')
+  expect(select).toHaveBeenCalledWith('zone', { additive: false })
   rerender(<MapCanvas {...props} zoneEditMode={false}/>)
   expect(container.querySelector('.map-zone-label')).toBeNull()
   expect(container.querySelectorAll('.leaflet-marker-icon')).toHaveLength(1)
