@@ -1,11 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { createLocalApplication } from '../infrastructure'
+import { createLocalZoo } from '../infrastructure'
 import { createEmptyProject } from '../domain'
 import { exportStartupTemplate, loadStartupTemplate, StartupTemplateSchema } from '../application/startup-template'
 
-const containers: ReturnType<typeof createLocalApplication>[] = []
+const containers: ReturnType<typeof createLocalZoo>[] = []
 function database() {
-  const container = createLocalApplication(`template-${crypto.randomUUID()}`)
+  const container = createLocalZoo(`template-${crypto.randomUUID()}`)
   containers.push(container)
   return container
 }

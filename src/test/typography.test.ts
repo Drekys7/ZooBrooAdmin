@@ -3,7 +3,7 @@ import { buildPublishedSnapshot, setBackground, updateMapSettings, exportProject
 import { exportWithFonts, importWithFonts } from '../application/font-transfer'
 import { createEmptyProject } from '../domain'
 import { DEFAULT_TYPOGRAPHY, validateFont } from '../domain/typography'
-import { createLocalApplication } from '../infrastructure'
+import { createLocalZoo } from '../infrastructure'
 import { DEFAULT_ZONES } from '../domain/zones'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -33,8 +33,8 @@ describe('project typography', () => {
   ])('transfers $name to another database and remaps asset IDs', async ({ name, mimeType, signature, zoneOnly }) => {
     // Browser decoding is tested in validateFont; this isolates transfer and persistence.
     vi.stubGlobal('FontFace', class { load() { return Promise.resolve(this) } })
-    const source = createLocalApplication(`font-source-${crypto.randomUUID()}`)
-    const target = createLocalApplication(`font-target-${crypto.randomUUID()}`)
+    const source = createLocalZoo(`font-source-${crypto.randomUUID()}`)
+    const target = createLocalZoo(`font-target-${crypto.randomUUID()}`)
     try {
       const blob = new Blob([new Uint8Array(signature), new Uint8Array(44)], { type: mimeType })
       const asset = await source.assetRepository.put({ blob, name, kind: 'font' })

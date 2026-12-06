@@ -1,28 +1,58 @@
-import type { AssetRepository, ContentRepository, PublishRepository } from "../application";
+import { parseZooId, type ZooId, type ZooRepositories, type ZooRepositoryFactory } from "../application";
 import { LocalAssetRepository } from "./local-asset-repository";
 import { LocalContentRepository } from "./local-content-repository";
 import { ZooMapLocalDatabase } from "./local-database";
 import { LocalPublishRepository } from "./local-publish-repository";
 import { resetTestRelease } from './test-release-reset';
 
-export type ApplicationContainer = {
-  contentRepository: ContentRepository;
-  assetRepository: AssetRepository;
-  publishRepository: PublishRepository;
-  /** Brings the local database to the current test release. Must run before reading projects. */
+/** The single zoo of the local backend until accounts and zoo selection exist. */
+export const LOCAL_ZOO_ID: ZooId = "local";
+const DEFAULT_DATABASE_NAME = "zooweb-map-admin";
+
+export type ApplicationContainer = ZooRepositoryFactory & {
+  /** Brings the local zoo's database to the current test release. Must run before reading projects. */
   prepareLocalData(): Promise<void>;
   close(): void;
 };
 
-export function createLocalApplication(databaseName?: string): ApplicationContainer {
-  const database = new ZooMapLocalDatabase(databaseName);
-  return {
-    contentRepository: new LocalContentRepository(database),
-    assetRepository: new LocalAssetRepository(database),
-    publishRepository: new LocalPublishRepository(database),
-    prepareLocalData: () => resetTestRelease(database),
-    close: () => database.close(),
+/**
+ * Local backend: one IndexedDB database per zoo, so zoos are isolated by construction.
+ * `LOCAL_ZOO_ID` keeps the existing database name, so data already in browsers stays available.
+ */
+export function createLocalApplication(databaseName = DEFAULT_DATABASE_NAME): ApplicationContainer {
+  const zoos = new Map<ZooId, { database: ZooMapLocalDatabase; repositories: ZooRepositories }>();
+  const open = (zooIdValue: string) => {
+    const zooId = parseZooId(zooIdValue);
+    let zoo = zoos.get(zooId);
+    if (!zoo) {
+      const database = new ZooMapLocalDatabase(zooId === LOCAL_ZOO_ID ? databaseName : `${databaseName}--zoo-${zooId}`);
+      zoo = {
+        database,
+        repositories: {
+          zooId,
+          contentRepository: new LocalContentRepository(database, zooId),
+          assetRepository: new LocalAssetRepository(database, zooId),
+          publishRepository: new LocalPublishRepository(database, zooId),
+        },
+      };
+      zoos.set(zooId, zoo);
+    }
+    return zoo;
   };
+  return {
+    forZoo: (zooId) => open(zooId).repositories,
+    prepareLocalData: () => resetTestRelease(open(LOCAL_ZOO_ID).database),
+    close: () => {
+      for (const { database } of zoos.values()) database.close();
+      zoos.clear();
+    },
+  };
+}
+
+/** Repositories of one local zoo plus `close()`; convenient for tests and tools. */
+export function createLocalZoo(databaseName?: string, zooId: string = LOCAL_ZOO_ID): ZooRepositories & { close(): void } {
+  const application = createLocalApplication(databaseName);
+  return { ...application.forZoo(zooId), close: () => application.close() };
 }
 
 export const createApplicationContainer = createLocalApplication;

@@ -1,11 +1,12 @@
 import { PublishedZooMapSchema, type PublishedZooMap } from "../public-contract";
-import type { PublishRepository } from "../application";
+import type { PublishRepository, ZooId } from "../application";
 import { ZooMapLocalDatabase, type PublishedRow } from "./local-database";
 
 const recordId = (projectId: string, version: number) => `${projectId}:${version}`;
 
+/** The database belongs to exactly this zoo (one IndexedDB database per zoo). */
 export class LocalPublishRepository implements PublishRepository {
-  constructor(private readonly database: ZooMapLocalDatabase) {}
+  constructor(private readonly database: ZooMapLocalDatabase, readonly zooId: ZooId) {}
 
   async publish(snapshotValue: PublishedZooMap): Promise<void> {
     const snapshot = PublishedZooMapSchema.parse(structuredClone(snapshotValue));

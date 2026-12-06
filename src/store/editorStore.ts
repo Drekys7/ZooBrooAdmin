@@ -26,7 +26,7 @@ import {
   type OperationType,
 } from '../application'
 import { createEmptyProject, seedProjectTranslations, type Asset, type MapCategory, type MapEvent, type MapItem, type MapProject, type MapSettings, type NormalizedPosition } from '../domain'
-import { createLocalApplication } from '../infrastructure'
+import { createLocalApplication, LOCAL_ZOO_ID } from '../infrastructure'
 import { exportWithFonts, importWithFonts } from '../application/font-transfer'
 import { fontMimeType } from '../domain/typography'
 import { exportStartupTemplate, loadStartupTemplate } from '../application/startup-template'
@@ -96,6 +96,8 @@ interface EditorState {
 }
 
 const container = createLocalApplication()
+// Until accounts and zoo selection exist (Firebase step 3), the admin edits the single local zoo.
+const zoo = container.forZoo(LOCAL_ZOO_ID)
 const history = new CommandHistory(150)
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 let initialized = false
@@ -116,11 +118,11 @@ const builtinIcons: Array<{ id: string; url: string; name: string }> = [
 
 async function ensureBuiltinIcons() {
   for (const icon of builtinIcons) {
-    if (await container.assetRepository.get(icon.id)) continue
+    if (await zoo.assetRepository.get(icon.id)) continue
     const response = await fetch(icon.url)
     if (!response.ok) throw new Error(`Symbol konnte nicht geladen werden: ${icon.name}`)
     const blob = await response.blob()
-    await container.assetRepository.put({ id: icon.id, blob, name: icon.name, mimeType: blob.type, kind: 'icon', width: 512, height: 512 })
+    await zoo.assetRepository.put({ id: icon.id, blob, name: icon.name, mimeType: blob.type, kind: 'icon', width: 512, height: 512 })
   }
 }
 
@@ -155,7 +157,7 @@ async function imageDimensions(blob: Blob): Promise<{ width: number | null; heig
 
 async function loadAssetUrls(assets: Asset[]) {
   const entries = await Promise.all(assets.map(async (asset) => {
-    const stored = await container.assetRepository.get(asset.id)
+    const stored = await zoo.assetRepository.get(asset.id)
     return [asset.id, stored ? URL.createObjectURL(stored.blob) : ''] as const
   }))
   return Object.fromEntries(entries.filter(([, value]) => value))
@@ -183,7 +185,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
     saveTimer = setTimeout(async () => {
       set({ saveStatus: 'saving' })
       try {
-        await container.contentRepository.save(project)
+        await zoo.contentRepository.save(project)
         if (get().project?.updatedAt === project.updatedAt) set({ saveStatus: 'saved' })
       } catch (error) {
         set({ error: `Projekt konnte nicht gespeichert werden: ${errorMessage(error)}`, saveStatus: 'dirty' })
@@ -229,9 +231,9 @@ export const useEditorStore = create<EditorState>((set, get) => {
       initialized = true
       try {
         await container.prepareLocalData()
-        let projects = await container.contentRepository.list()
+        let projects = await zoo.contentRepository.list()
         if (projects.length === 0) {
-          let template = await loadStartupTemplate(container.assetRepository)
+          let template = await loadStartupTemplate(zoo.assetRepository)
           if (!template) {
             await ensureBuiltinIcons()
             template = buildDefaultProject()
@@ -239,10 +241,10 @@ export const useEditorStore = create<EditorState>((set, get) => {
           projects = [template]
         }
         const project = seedProjectTranslations(projects.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0])
-        await container.contentRepository.save(project)
-        const assets = await container.assetRepository.list()
+        await zoo.contentRepository.save(project)
+        const assets = await zoo.assetRepository.list()
         const assetUrls = await loadAssetUrls(assets)
-        const latest = await container.publishRepository.getLatest(project.id)
+        const latest = await zoo.publishRepository.getLatest(project.id)
         set({ project, assets, assetUrls, selectedItemId: project.items[0]?.id ?? null, inspectedCategoryId: null, loading: false, lastPublishedAt: latest?.publishedAt ?? null, publishedVersion: latest?.version ?? 0 })
       } catch (error) {
         initialized = false
@@ -360,8 +362,8 @@ export const useEditorStore = create<EditorState>((set, get) => {
     },
     uploadAsset: async (file, kind) => {
       const dimensions = kind === 'font' ? { width: null, height: null } : await imageDimensions(file)
-      const asset = await container.assetRepository.put({ blob: file, name: file.name, mimeType: kind === 'font' ? fontMimeType(file.name) : file.type, kind, ...dimensions })
-      const stored = await container.assetRepository.get(asset.id)
+      const asset = await zoo.assetRepository.put({ blob: file, name: file.name, mimeType: kind === 'font' ? fontMimeType(file.name) : file.type, kind, ...dimensions })
+      const stored = await zoo.assetRepository.get(asset.id)
       set((state) => ({ assets: [asset, ...state.assets], assetUrls: { ...state.assetUrls, [asset.id]: stored ? URL.createObjectURL(stored.blob) : '' } }))
       return asset
     },
@@ -370,7 +372,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
       if (!project) return
       const used = project.backgroundAssetId === id || project.categories.some((category) => category.defaultIconAssetId === id) || project.items.some((item) => [item, ...(item.members ?? [])].some((entry) => entry.iconAssetId === id || entry.imageAssetId === id || entry.imageAssetIds?.includes(id) || entry.facts.some((fact) => fact.iconAssetId === id)))
       if (used || project.profile?.logoAssetId === id || project.mapSettings.factIcons?.some(icon => icon.id === id) || [project.mapSettings.typography, project.mapSettings.zones?.typography].some(font => font?.regularAssetId === id || font?.boldAssetId === id)) throw new Error('Diese Ressource wird vom Projekt verwendet')
-      await container.assetRepository.delete(id)
+      await zoo.assetRepository.delete(id)
       const url = get().assetUrls[id]
       if (url) URL.revokeObjectURL(url)
       set((state) => ({ assets: state.assets.filter((asset) => asset.id !== id), assetUrls: Object.fromEntries(Object.entries(state.assetUrls).filter(([assetId]) => assetId !== id)) }))
@@ -417,11 +419,11 @@ export const useEditorStore = create<EditorState>((set, get) => {
       commit('updateProfile', 'project', project.id, (current) => updateProfile(current, { patch }))
     },
     importProjectFile: async (file) => {
-      const project = await importWithFonts(await file.text(), container.assetRepository)
-      const assets = await container.assetRepository.list()
+      const project = await importWithFonts(await file.text(), zoo.assetRepository)
+      const assets = await zoo.assetRepository.list()
       const assetUrls = await loadAssetUrls(assets)
       set({ assets, assetUrls })
-      await container.contentRepository.save(project)
+      await zoo.contentRepository.save(project)
       history.clear()
       set({ project, selectedItemId: project.items[0]?.id ?? null, selectedCategoryId: null, inspectedCategoryId: null, activeTool: 'select', saveStatus: 'saved', canUndo: false, canRedo: false, journal: [], error: null })
     },
@@ -431,7 +433,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
       const response = await fetch('/__dev/startup-template', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-ZooWeb-Template': '1' },
-        body: await exportStartupTemplate(project, container.assetRepository),
+        body: await exportStartupTemplate(project, zoo.assetRepository),
       })
       if (!response.ok) throw new Error(await response.text() || 'Startvorlage konnte nicht gespeichert werden.')
     },
@@ -440,7 +442,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
       const project = get().project
       if (!project) return
       const safeTitle = project.title.replace(/[^a-zäöüß0-9]+/gi, '-').replace(/^-|-$/g, '').toLocaleLowerCase('de-DE')
-      download(`${safeTitle || 'zoo-map'}.json`, await exportWithFonts(project, container.assetRepository))
+      download(`${safeTitle || 'zoo-map'}.json`, await exportWithFonts(project, zoo.assetRepository))
     },
     publish: async () => {
       const project = get().project
@@ -451,10 +453,10 @@ export const useEditorStore = create<EditorState>((set, get) => {
       if (zoneFont?.preset === 'custom' && !zoneFont.regularAssetId) throw new Error('Bitte eine Zonenschrift hochladen oder eine integrierte Schrift wählen.')
       if (font?.preset === 'custom' && !font.regularAssetId) throw new Error('Bitte eine Schrift hochladen oder eine integrierte Schrift wählen.')
       for (const id of [font?.regularAssetId, font?.boldAssetId, zoneFont?.regularAssetId, zoneFont?.boldAssetId]) {
-        if (id && (await container.assetRepository.get(id))?.asset.kind !== 'font') throw new Error('Eine verwendete Schriftdatei fehlt.')
+        if (id && (await zoo.assetRepository.get(id))?.asset.kind !== 'font') throw new Error('Eine verwendete Schriftdatei fehlt.')
       }
       const resolveUrl = (assetId: string) => `assets/${assetId}`
-      const snapshot = await publishProject(project, {}, container.publishRepository, resolveUrl)
+      const snapshot = await publishProject(project, {}, zoo.publishRepository, resolveUrl)
       set({ lastPublishedAt: snapshot.publishedAt, publishedVersion: snapshot.version })
       return snapshot.version
     },

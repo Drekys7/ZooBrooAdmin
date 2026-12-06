@@ -1,9 +1,10 @@
 import { MapProjectSchema, type MapProject } from "../domain";
-import type { ContentRepository } from "../application";
+import type { ContentRepository, ZooId } from "../application";
 import { ZooMapLocalDatabase } from "./local-database";
 
+/** The database belongs to exactly this zoo (one IndexedDB database per zoo). */
 export class LocalContentRepository implements ContentRepository {
-  constructor(private readonly database: ZooMapLocalDatabase) {}
+  constructor(private readonly database: ZooMapLocalDatabase, readonly zooId: ZooId) {}
 
   async get(projectId: string): Promise<MapProject | undefined> {
     const project = await this.database.projects.get(projectId);

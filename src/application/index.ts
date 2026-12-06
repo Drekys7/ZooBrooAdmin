@@ -4,3 +4,4 @@ export * from "./history";
 export * from "./publishing";
 export * from "./repositories";
 export * from "./serialization";
+export * from "./zoo-id";

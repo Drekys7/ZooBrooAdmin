@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createCategory, createItem, updateItem, duplicateItem, exportProjectToJson, importProjectFromJson, setBackground, buildPublishedSnapshot, updateProjectLanguages } from '../application'
 import { createEmptyProject, groupEntries, itemIconAssetId, itemIconColor, localizeItem, MapProjectSchema, type CategoryType } from '../domain'
-import { createLocalApplication } from '../infrastructure'
+import { createLocalZoo } from '../infrastructure'
 import { CommandHistory } from '../application/history'
 
 const now = '2026-09-11T10:00:00.000Z'
@@ -41,7 +41,7 @@ describe('map groups', () => {
     expect(history.redo(original)?.project.items[0].groupBadgeColor).toBe('#AA3366')
     expect(updateItem(project, { itemId: 'primary', patch: { groupBadgeColor: null }, now }).items[0].groupBadgeColor).toBeNull()
     expect(() => updateItem(project, { itemId: 'primary', patch: { groupBadgeColor: 'red' }, now })).toThrow()
-    const app = createLocalApplication(`badge-${crypto.randomUUID()}`)
+    const app = createLocalZoo(`badge-${crypto.randomUUID()}`)
     try {
       await app.contentRepository.save(project)
       expect((await app.contentRepository.get(project.id))?.items[0].groupBadgeColor).toBe('#AA3366')
@@ -89,7 +89,7 @@ describe('map groups', () => {
   it('persists and round-trips every member and its ordered photos', async () => {
     const project = updateItem(groupedProject(), { itemId: 'member', patch: { iconAssetId: 'member-icon', markerOverrides: { markerStyle: 'pin', iconScale: 1.5 } }, now })
     expect(importProjectFromJson(exportProjectToJson(project))).toEqual(project)
-    const app = createLocalApplication(`groups-${crypto.randomUUID()}`)
+    const app = createLocalZoo(`groups-${crypto.randomUUID()}`)
     try {
       await app.contentRepository.save(project)
       expect(await app.contentRepository.get(project.id)).toEqual(project)

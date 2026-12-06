@@ -1,5 +1,5 @@
 import { AssetSchema, createId, type Asset } from "../domain";
-import type { AssetRepository, SaveAssetInput, StoredAsset } from "../application";
+import type { AssetRepository, SaveAssetInput, StoredAsset, ZooId } from "../application";
 import { ZooMapLocalDatabase, type AssetRow } from "./local-database";
 
 function readBlob(blob: Blob): Promise<ArrayBuffer> {
@@ -12,8 +12,9 @@ function readBlob(blob: Blob): Promise<ArrayBuffer> {
   });
 }
 
+/** The database belongs to exactly this zoo (one IndexedDB database per zoo). */
 export class LocalAssetRepository implements AssetRepository {
-  constructor(private readonly database: ZooMapLocalDatabase) {}
+  constructor(private readonly database: ZooMapLocalDatabase, readonly zooId: ZooId) {}
 
   async put(input: SaveAssetInput): Promise<Asset> {
     const asset = AssetSchema.parse({
