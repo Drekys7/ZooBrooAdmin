@@ -1,4 +1,3 @@
-import { z } from "zod";
 import { publishedZoneSettings, zoneAppearance } from '../domain/zones';
 import {
   categoryIconScale,
@@ -23,14 +22,8 @@ import {
   type PublishedAsset,
   type PublishedZooMap,
 } from "../public-contract";
-import type { PublishRepository } from "./repositories";
+import type { PublicationSummary } from "./repositories";
 
-export const PublishProjectInputSchema = z.object({
-  version: z.number().int().positive().optional(),
-  publishedAt: z.string().datetime({ offset: true }).optional(),
-});
-
-export type PublishProjectInput = z.input<typeof PublishProjectInputSchema>;
 export type AssetUrlResolver = (assetId: string) => string;
 
 /** Stable local reference; a Firebase composition root can inject an HTTPS resolver. */
@@ -186,20 +179,15 @@ export function buildPublishedSnapshot(
   });
 }
 
-export async function publishProject(
-  project: MapProject,
-  inputValue: PublishProjectInput,
-  repository: PublishRepository,
-  resolveAssetUrl: AssetUrlResolver = defaultAssetUrlResolver,
-): Promise<PublishedZooMap> {
-  const input = PublishProjectInputSchema.parse(inputValue);
-  const latest = input.version === undefined ? await repository.getLatest(project.id) : undefined;
-  const snapshot = buildPublishedSnapshot(
-    project,
-    input.version ?? (latest?.version ?? 0) + 1,
-    input.publishedAt,
-    resolveAssetUrl,
-  );
-  await repository.publish(snapshot);
-  return snapshot;
+export const publicationSummary = (snapshot: Pick<PublishedZooMap, "projectId" | "version" | "publishedAt">): PublicationSummary =>
+  ({ projectId: snapshot.projectId, version: snapshot.version, publishedAt: snapshot.publishedAt });
+
+/** Ids of every asset a published snapshot of the project references (for copying media). */
+export function publishedAssetIds(project: MapProject): string[] {
+  const ids = new Set<string>();
+  buildPublishedSnapshot(project, 1, new Date(0).toISOString(), (assetId) => {
+    ids.add(assetId);
+    return defaultAssetUrlResolver(assetId);
+  });
+  return [...ids];
 }

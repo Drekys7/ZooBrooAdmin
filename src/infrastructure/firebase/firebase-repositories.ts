@@ -5,13 +5,14 @@ import { FirebaseAssetRepository } from "./firebase-asset-repository";
 import { FirebaseContentRepository } from "./firebase-content-repository";
 
 /**
- * Draft content and media of every zoo in Firestore and Storage. Publications stay with the given
- * repository until the server-side publish function exists (step 6 of the Firebase plan).
+ * Draft content and media of every zoo in Firestore and Storage. Publishing goes through the given
+ * repository: in the editor `FirebasePublishRepository` (Cloud Function `publishMap`), which needs the
+ * zoo's content repository to know the draft revision this window saved.
  */
 export function createFirebaseRepositoryFactory(
   firestore: Firestore,
   storage: FirebaseStorage,
-  publishRepository: (zooId: ZooId) => PublishRepository,
+  publishRepository: (zooId: ZooId, content: FirebaseContentRepository) => PublishRepository,
 ): ZooRepositoryFactory {
   const zoos = new Map<ZooId, ZooRepositories>();
   return {
@@ -19,11 +20,12 @@ export function createFirebaseRepositoryFactory(
       const zooId = parseZooId(zooIdValue);
       let zoo = zoos.get(zooId);
       if (!zoo) {
+        const contentRepository = new FirebaseContentRepository(firestore, zooId);
         zoo = {
           zooId,
-          contentRepository: new FirebaseContentRepository(firestore, zooId),
+          contentRepository,
           assetRepository: new FirebaseAssetRepository(firestore, storage, zooId),
-          publishRepository: publishRepository(zooId),
+          publishRepository: publishRepository(zooId, contentRepository),
         };
         zoos.set(zooId, zoo);
       }

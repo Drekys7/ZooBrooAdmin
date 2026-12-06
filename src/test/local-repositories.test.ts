@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { publishProject, setBackground } from "../application";
+import { setBackground } from "../application";
 import { createEmptyProject, MapItemSchema } from "../domain";
 import { createLocalApplication, createLocalZoo, LOCAL_ZOO_ID, ZooMapLocalDatabase } from "../infrastructure";
 import { describeRepositoryContract } from "./repository-contract";
@@ -55,11 +55,11 @@ describe("local repositories", () => {
       position: { x: 0.5, y: 0.5 }, createdAt: project.createdAt, updatedAt: project.updatedAt,
       facts: [{ id: "status", label: "Status", value: "Gefährdet", iconAssetId: "fact-icon" }],
     })];
-    const snapshot = await publishProject(project, {}, zoo.publishRepository);
-    const saved = await zoo.publishRepository.getLatest(project.id);
-    expect(saved).toEqual(snapshot);
+    const publication = await zoo.publishRepository.publishDraft(project);
+    expect(await zoo.publishRepository.getLatest(project.id)).toEqual(publication);
+    const saved = await zoo.publishRepository.getVersion(project.id, publication.version);
     expect(saved?.mapSettings).not.toHaveProperty("factIcons");
-    expect(saved?.items[0].facts[0].icon).toEqual({ assetId: "fact-icon", url: "asset://fact-icon" });
+    expect(saved?.items[0].facts[0].icon).toEqual({ assetId: "fact-icon", url: "assets/fact-icon" });
     expect(project.mapSettings.factIcons).toEqual([{ id: "fact-icon", label: "Schutzstatus" }]);
   });
 });

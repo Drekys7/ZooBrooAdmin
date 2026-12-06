@@ -48,12 +48,24 @@ export interface AssetRepository {
   delete(assetId: string): Promise<void>;
 }
 
+/** What the editor needs to know about a published version, without loading the whole snapshot. */
+export type PublicationSummary = { projectId: string; version: number; publishedAt: string };
+
+export type PublishDraftOptions = { publishedAt?: string };
+
 export interface PublishRepository {
   readonly zooId: ZooId;
-  publish(snapshot: PublishedZooMap): Promise<void>;
-  getLatest(projectId: string): Promise<PublishedZooMap | undefined>;
+  /**
+   * Publishes the saved draft of the project as the next version of the zoo. Versions are immutable.
+   * Locally the snapshot is built here; with Firebase a server function builds it from the stored
+   * draft and refuses if the draft changed since this window saved it (`DraftConflictError`).
+   * Callers must save pending changes first.
+   */
+  publishDraft(project: MapProject, options?: PublishDraftOptions): Promise<PublicationSummary>;
+  getLatest(projectId: string): Promise<PublicationSummary | undefined>;
   getVersion(projectId: string, version: number): Promise<PublishedZooMap | undefined>;
-  list(projectId: string): Promise<PublishedZooMap[]>;
+  /** Newest first. */
+  list(projectId: string): Promise<PublicationSummary[]>;
 }
 
 /** All repositories of one zoo. */

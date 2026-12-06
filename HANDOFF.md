@@ -4,7 +4,7 @@
 > **Новый чат:** прочитай этот файл целиком перед началом работы.
 > **В конце сессии:** обнови разделы «Текущая задача», «Следующие шаги», «Журнал сессий».
 
-Последнее обновление: 2026-12-06
+Последнее обновление: 2026-12-07
 
 ---
 
@@ -55,12 +55,22 @@
 
 ## 2. Текущая задача
 
-**Следующий шаг:** шаг 6 плана Firebase — публикация на сервере (Callable Function: снимок через `buildPublishedSnapshot`, копия ассетов в `published/`, тайлы и превью через sharp, `publicMaps/{zooId}`). Шаги 0–5 сделаны (шаг 5 — 2026-12-06, см. ниже).
+**Следующий шаг:** шаг 7 плана Firebase — клиент по URL `/{slug}` → `slugs/{slug}` → `publicMaps/{zooId}` (или `manifest.json` в Storage) вместо комплектного снимка. Шаги 0–6 сделаны (шаг 6 — 2026-12-07, см. ниже).
+
+**Шаг 6, сделан 2026-12-07 (не закоммичено):** публикация на сервере.
+- Функция `publishMap` (`functions/src/publish.ts`, callable, `europe-west3`, 2 GiB, 540 с): роль owner/admin/editor (platformAdmin и viewer — нет) → черновик в read-only транзакции, `draftRevision` должен совпасть с тем, что сохранило окно редактора (иначе `aborted` → в редакторе `DraftConflictError`) → копия используемых файлов `draft-assets/…` → `published/media/…` (только если ещё нет; путь загрузки неизменяем) → тайлы и превью через sharp (`functions/src/raster.ts`, тот же формат, что `sync:admin` клиента; уровень декодируется один раз в raw, тайлы режутся из него; `rasterId` = хеш пути загрузки + размера, повторно не режется) → резерв номера версии (`zoos/{zooId}.lastReservedVersion`) → `buildPublishedSnapshot` с абсолютными URL Storage API (`…/v0/b/{bucket}/o/{path}?alt=media`, в эмуляторе `http://127.0.0.1:9199`) → `published/versions/{n}/map.json` → в одной транзакции запись `zoos/{zooId}/publications/{n}`, указатель в `zoos/{zooId}` (`currentVersion`, `currentContractUrl`, `currentChecksum`, `publishedAt`) и `publicMaps/{zooId}` (манифест + `slug`; старая версия, закончившая позже, не перезаписывает новую) → `published/manifest.json` (no-cache) — копия `publicMaps` в формате `ManifestSchema` клиента. Раскладка — `src/application/server-publishing.ts` и `docs/PUBLISHING_ARCHITECTURE.md`.
+- Общий код: раскладка черновика в Firestore вынесена в `src/infrastructure/firebase/draft-document.ts` (без SDK; `assembleDraft`, `documentId`) — её используют редактор и функция. В функции собираются `publishing.ts`, `server-publishing.ts`, `draft-document.ts` (tsconfig функций: `lib` + `DOM` только ради типов домена). `sharp` — зависимость `functions/`, в esbuild `--external:sharp`.
+- Порт: `PublishRepository.publish(snapshot)` заменён на `publishDraft(project, { publishedAt? })` → `PublicationSummary { projectId, version, publishedAt }`; `getLatest`/`list` возвращают сводки, `getVersion` — полный снимок. `publishProject()` удалён. Локально (`LocalPublishRepository`) снимок по-прежнему строится в браузере (`assets/{id}`). В Firebase — `FirebasePublishRepository` (вызывает функцию; `savedRevision()` берёт у `FirebaseContentRepository` после очереди сохранений; сводки — из `publications`, полный снимок — `getBytes` из Storage). Редактор перед публикацией дожидается автосохранения (`flushSave` в `editorStore`).
+- Правила: `zoos/{zooId}/publications` теперь читают только члены зоопарка и platformAdmin (было публично; в записи uid автора). Storage `published/**` — публичное чтение, как было.
+- Тесты: `tests/functions/publish.test.ts` (5: роли, конфликт ревизии, отсутствующий файл, полный прогон с проверкой тайлов/манифеста/публичной загрузки, вторая версия переиспользует медиа и растр) + правило для `publications`. Итого `test:firebase` 77, юнит 254, tsc, lint 0/36, build.
+- Проверено в браузере на эмуляторах: owner «Testzoo Nord» загрузил подложку 5016 × 5016 px → «Version 1» (1,9 с, 4 уровня тайлов) → клиент `ZoobrooClient` **без правок кода** с `VITE_MAP_MANIFEST_URL` на `manifest.json` в эмуляторе показал карту, иконки и тайлы; точка «Löwenanlage» → «Version 2» (0,14 с, тайлы переиспользованы) → клиент после перезагрузки показывает точку. Для этого в `.claude/launch.json` конфиг `client-emulators` (порт 5176).
+- **Не сделано:** роли в UI (viewer видит кнопку «Veröffentlichen», функция отказывает); App Check и проверка подписки; откат на старую версию (rollback); удаление старых версий/медиа; список версий в окне публикации. Предупреждения `MaxListenersExceededWarning` от параллельной записи в Storage (8 потоков) в логах функции — безвредны, не разбирались.
+- **Для реального `zoobros-dev` (владелец):** `firebase deploy --only functions,firestore,storage`; CORS бакета нужен и для чтения медиа редактором, и для загрузки `manifest.json`/`map.json` клиентом с другого домена (тайлы — `<img>`, им CORS не нужен).
 
 **Шаг 5, сделан 2026-12-06 (закоммичено и запушено, `46b3a03`):** черновик и медиа зоопарка в Firestore и Storage (режим `VITE_BACKEND=firebase`). Результат CI на GitHub после пуша не проверен.
 - Структура: `zoos/{zooId}/maps/{projectId}` — поля проекта, `categoryOrder`/`itemOrder`/`eventOrder`, `draftRevision`; под ним `categories|items|events/{id}` — по документу на запись. Медиа: метаданные `zoos/{zooId}/assets/{assetId}` (+ `storagePath`), файл `zoos/{zooId}/draft-assets/{assetId}/{8 символов}-{имя}` в Storage. id в именах документов URI-кодируются (`firestore-paths.ts`), настоящий id — внутри данных.
 - `src/infrastructure/firebase/`: `firebase-content-repository.ts` (сохраняет только изменённые записи — диф с последним прочитанным/записанным состоянием; транзакция проверяет `draftRevision`, иначе `DraftConflictError` из `application/repositories.ts`; сохранения в очереди; >450 записей — первая порция в транзакции, остальное батчами; записи вне `*Order` игнорируются), `firebase-asset-repository.ts`, `firebase-repositories.ts` (фабрика), `firestore-paths.ts` (немецкие ошибки «… nicht erlaubt: Ihre Rolle …»). Сессия Firebase отдаёт `repositories`; `sessionStore.repositories` → `App` → `editor.initialize(zooId, repositories)`.
-- **Публикации в режиме Firebase пока в IndexedDB браузера** (по зоопарку) — до шага 6.
+- ~~Публикации в режиме Firebase пока в IndexedDB браузера~~ — с шага 6 публикует функция `publishMap`.
 - Новый зоопарк: при первом открытии владельцем/редактором создаются 5 стандартных категорий и 9 встроенных иконок (копируются из `public/zooweb/` админки в Storage зоопарка). `initialize` больше не перезаписывает черновик при каждом открытии — только новый или дополненный (`seedProjectTranslations`), поэтому viewer может открыть зоопарк.
 - Правила: `maps/{mapId}` — чтение членам, запись owner/admin/editor, `draftRevision` при создании 1, при изменении ровно +1; части только `categories|items|events`; `assets/{id}` — `storagePath` обязан лежать в `zoos/{свой zooId}/draft-assets/`. Старое правило «`categories|items|assets` прямо в зоопарке» удалено.
 - Тесты: `tests/repositories/firebase-repositories.test.ts` — общий `describeRepositoryContract` (20) + 7 своих (конфликт двух окон, порядок/удаление записей, кодирование id, путь файла, отказ PDF, viewer только читает, чужой зоопарк). Контракт: тестовые файлы теперь `image/png` (Firebase не берёт файлы без типа), проверка `application/octet-stream` перенесена в `local-repositories.test.ts`. `tests/repositories` проверяется `tsconfig.app.json` (нужны DOM-типы), не `tsconfig.node.json`. Итого: 254 юнит-теста, 71 тест в эмуляторах (правила 28 + 5, хранилища 27, функции 11), tsc, lint 0/36, build (чанк Firebase ~198 КБ gzip).
@@ -171,7 +181,7 @@ Git: `C:\Users\ssbor\AppData\Local\GitHubDesktop\app-<версия>\resources\ap
 3. **Аккаунты:** Firebase Auth (e-mail/пароль, сброс пароля), `members/{uid}` с ролями, выбор зоопарка после входа, rules «deny by default» и тесты в эмуляторе на двух зоопарках — сделано 2026-12-06. Приглашение по ссылке перенесено в шаг 4.
 4. **Создание зоопарка как операция платформы:** `platformAdmin` вызывает функцию `createZoo` (zooId, slug, имя, приглашение owner); приглашения сотрудников по ссылке (`createInvite`/`acceptInvite`) и экран в админке для platformAdmin — сделано 2026-12-06 (стандартные категории и иконки нового зоопарка — на шаге 5, вместе с Firebase-контентом). Новый зоопарк сразу получает стандартные категории и иконки платформы (сейчас `builtinIcons` лежат в `public/` админки — их надо превратить в библиотеку платформы и копировать в зоопарк).
 5. **Firebase-репозитории контента и медиа:** загрузка больших файлов (подложка 8000 px) с проверкой типа и размера, конфликт `draftRevision` вместо тихой перезаписи — сделано 2026-12-06 (раздел 2).
-6. **Публикация на сервере:** Callable Function. Нарезку тайлов, превью и вынос ассетов, которые сейчас делает локальный `sync:admin` клиента, перенести в функцию (sharp). Иначе клиент остаётся привязан к локальным файлам. Функции живут в `functions/` админки и используют тот же `buildPublishedSnapshot`.
+6. **Публикация на сервере** — сделано 2026-12-07 (раздел 2): Callable Function. Нарезку тайлов, превью и вынос ассетов, которые сейчас делает локальный `sync:admin` клиента, перенести в функцию (sharp). Иначе клиент остаётся привязан к локальным файлам. Функции живут в `functions/` админки и используют тот же `buildPublishedSnapshot`.
 7. **Клиент по URL:** `/{slug}` → `publicMaps/{zooId}` → версионный контракт; комплектный снимок и `sync:admin` остаются только для разработки. Контракт для клиента — пакет из репозитория админки вместо ручной копии (третий потребитель — функции).
 8. **Хостинг** админки и карты, домен, кэш-заголовки.
 9. **Экспорт/бэкап зоопарка** (JSON + медиа) и **демо-зоопарк**: текущий «Naturwelten Zoo» импортировать как отдельный тенант — для продаж и как второй зоопарк в тестах изоляции.
@@ -253,6 +263,8 @@ Git: `C:\Users\ssbor\AppData\Local\GitHubDesktop\app-<версия>\resources\ap
 | 2026-12-06 | Приглашение = одноразовая ссылка (7 дней, SHA-256 в Firestore); аккаунт для нового человека создаёт сервер при принятии | Без открытой регистрации; ссылку пока передаём вручную |
 | 2026-12-06 | Черновик в Firestore: документ карты + отдельные документы категорий/точек/событий, порядок — массивами в документе карты; `draftRevision` проверяется транзакцией и правилами (+1) | Перемещение точки пишет один документ, большой зоопарк не упирается в 1 МиБ, параллельная правка не теряется молча |
 | 2026-12-06 | Стандартные категории и иконки копирует в новый зоопарк сам редактор при первом открытии (не `createZoo`) | Иконки лежат в админке; функции они не нужны; копия у каждого зоопарка — изоляция |
+| 2026-12-07 | Публикует только функция `publishMap` из сохранённого черновика; публиковать могут owner/admin/editor; редактор передаёт свою `draftRevision` | Админка не собирает публичные данные сама; посетители видят ровно то, что сохранено и проверено |
+| 2026-12-07 | Опубликованные медиа и тайлы — неизменяемые пути вне номера версии (по пути загрузки / хешу растра), новая версия пишет только `map.json`; манифест — и `publicMaps/{zooId}`, и `published/manifest.json` | Повторная публикация за доли секунды без копирования; клиент читает тот же формат манифеста, что и сейчас |
 | 2026-12-06 | Посетителям отдаём растровую подложку (PNG → тайлы), вектор зоопарка — исходник. Подложка без текста и значков; дорожки выгружаются отдельно (`wege.json`) | Тайлы быстрые и одинаковые на всех телефонах; текст и значки рисует наш UI на нужном языке; контур дорожек нужен для маршрутов и GPS |
 
 ---
@@ -274,7 +286,7 @@ Git: `C:\Users\ssbor\AppData\Local\GitHubDesktop\app-<версия>\resources\ap
 ```powershell
 npm install
 npm run dev      # http://127.0.0.1:5173
-npm test         # vitest, на 2026-12-06: 34 файла / 254 теста — все зелёные
+npm test         # vitest, на 2026-12-07: 34 файла / 254 теста — все зелёные (+77 в test:firebase)
 npx tsc -b       # проверка типов
 npm run lint     # ESLint 9, eslint.config.js; ошибок быть не должно
 npm run test:firebase  # правила + функции в эмуляторах (нужны Java 21 и npm install --prefix functions)
@@ -290,6 +302,9 @@ npm run build
 ## 7. Журнал сессий
 
 Новые записи — сверху. Кратко: что сделано, что осталось.
+
+### 2026-12-07 (Firebase, шаг 6)
+- Функция `publishMap`: снимок из сохранённого черновика, копия медиа, тайлы через sharp, манифест в `publicMaps` и `manifest.json`. Порт `publishDraft`, редактор ждёт автосохранения. Тесты в эмуляторах (77), проверено в браузере вместе с клиентом без правок его кода. Подробности — раздел 2. Не закоммичено.
 
 ### 2026-12-06 (Firebase, шаг 5)
 - Черновик и медиа в Firestore/Storage, конфликт ревизий, правила под новую структуру, контрактные тесты для Firebase в эмуляторах (71 тест), проверено в браузере (owner, viewer, локальный режим). Публикации пока в браузере до шага 6. Подробности — раздел 2. Закоммичено и запушено `46b3a03`.

@@ -1,16 +1,6 @@
 import { FirebaseError } from "firebase/app";
 
-/**
- * Entity ids are free strings in the domain model. Firestore document ids and Storage paths must not
- * contain "/", so they are URI-encoded; the real id stays inside the stored data.
- */
-export function documentId(id: string): string {
-  const encoded = encodeURIComponent(id);
-  if (!encoded || encoded === "." || encoded === ".." || /^__.*__$/.test(encoded)) {
-    throw new Error(`Diese ID kann in Firebase nicht gespeichert werden: ${id}`);
-  }
-  return encoded;
-}
+export { documentId } from "./draft-document";
 
 /** Firestore stores no `undefined`; a JSON round trip drops it exactly like the schemas expect. */
 export function plain<T>(value: T): T {
@@ -30,4 +20,15 @@ export function repositoryError(error: unknown, action: string): Error {
     }
   }
   return error instanceof Error ? error : new Error(`${action} fehlgeschlagen.`);
+}
+
+/** HttpsError messages of our functions are already German and meant for the user. */
+export function functionsError(error: unknown): Error {
+  if (error instanceof FirebaseError) {
+    const message = error.code === "functions/internal" || error.code === "functions/unavailable"
+      ? "Der Server ist nicht erreichbar. Bitte später erneut versuchen."
+      : error.message;
+    return new Error(message, { cause: error });
+  }
+  return error instanceof Error ? error : new Error("Unbekannter Fehler");
 }

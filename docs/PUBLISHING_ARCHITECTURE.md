@@ -109,13 +109,18 @@ Mitgliedschaften und Zoo-Rollen liegen in `members/{userId}`. Custom Claims werd
 ### Storage
 
 ```text
-zoos/{zooId}/draft-assets/{assetId}/{fileName}
+zoos/{zooId}/draft-assets/{assetId}/{upload}-{fileName}
 
-zoos/{zooId}/published/{version}/published-map.json
-zoos/{zooId}/published/{version}/assets/{assetId}/{fileName}
+zoos/{zooId}/published/manifest.json                        Zeiger auf die Live-Version (no-cache)
+zoos/{zooId}/published/versions/{version}/map.json          PublishedZooMap
+zoos/{zooId}/published/media/{assetId}/{upload}-{fileName}  Kopie der verwendeten Entwurfsdatei
+zoos/{zooId}/published/rasters/{rasterId}/preview.jpg       Vorschau der Karte
+zoos/{zooId}/published/rasters/{rasterId}/{z}/{x}/{y}.webp  Kacheln (512 px)
 ```
 
-Entwurfsmedien sind privat. Veröffentlichte Dateien sind unveränderlich. Eine neue Version verwendet einen neuen Pfad; vorhandene Dateien werden nicht überschrieben.
+Entwurfsmedien sind privat. Veröffentlichte Dateien sind unveränderlich und öffentlich lesbar (über die Firebase-Storage-API, `?alt=media`). Ein Upload-Pfad im Entwurf bekommt nie neue Bytes, daher genügt eine Kopie pro Entwurfsdatei; `rasterId` ergibt sich aus Upload-Pfad und Kartengröße. Eine neue Version schreibt nur `map.json` und neue Dateien, alle anderen Dateien werden wiederverwendet. Nur `manifest.json` wird überschrieben.
+
+Umgesetzt in `functions/src/publish.ts` (Callable Function `publishMap`, Region `europe-west3`, 2 GiB); Pfade und Ein-/Ausgabe in `src/application/server-publishing.ts`.
 
 ## Speichern im Editor
 
@@ -137,9 +142,12 @@ Die Schaltfläche „Veröffentlichen“ ruft eine Callable Cloud Function auf:
 ```ts
 type PublishRequest = {
   zooId: string
+  projectId: string
   expectedDraftRevision: number
 }
 ```
+
+Umsetzungsstand (Schritt 6): Veröffentlichen dürfen `owner`, `admin` und `editor`. Abweichende `draftRevision` → `aborted` (im Editor als Konflikt gemeldet). Versionsnummern pro Zoo werden vor dem Schreiben reserviert (`lastReservedVersion`); ein abgebrochener Lauf hinterlässt eine Lücke, nie eine doppelte Nummer. Publication-Datensätze lesen nur Mitglieder; öffentlich ist allein `publicMaps/{zooId}`. App Check und Abonnementprüfung fehlen noch.
 
 Die Funktion:
 

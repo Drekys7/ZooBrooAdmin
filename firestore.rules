@@ -63,8 +63,10 @@ service cloud.firestore {
         allow delete: if canEditDraft(zooId);
       }
 
+      // Veröffentlichte Versionen (mit uid der veröffentlichenden Person): nur für Mitglieder.
+      // Öffentlich ist allein publicMaps/{zooId}. Schreiben nur die Funktion publishMap.
       match /publications/{version} {
-        allow read: if true;
+        allow read: if canReadDraft(zooId);
         allow write: if false;
       }
 

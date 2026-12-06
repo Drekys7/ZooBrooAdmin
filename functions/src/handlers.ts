@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { Auth } from "firebase-admin/auth";
+import type { Bucket } from "@google-cloud/storage";
 import { Timestamp, type DocumentReference, type Firestore, type QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import type { z } from "zod";
@@ -20,17 +21,31 @@ import {
 
 /** Signed-in user of a callable request, or null for an anonymous call. */
 export type Caller = { uid: string; email: string | null; platformAdmin: boolean } | null;
-export type Services = { db: Firestore; auth: Auth; now?: () => Date };
+export type Services = {
+  db: Firestore;
+  auth: Auth;
+  /** Default Storage bucket; only publishing needs it. */
+  bucket?: () => Bucket;
+  /** Base of public download URLs: the Firebase Storage API or its emulator. */
+  storageApiBase?: string;
+  now?: () => Date;
+};
 
 const ROLE_RANK: Record<ZooRole, number> = { viewer: 0, editor: 1, admin: 2, owner: 3 };
 
-function parse<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, data: unknown): T {
+export function parse<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, data: unknown): T {
   const result = schema.safeParse(data);
   if (!result.success) throw new HttpsError("invalid-argument", result.error.issues[0]?.message ?? "Ungültige Eingabe.");
   return result.data;
 }
 
-function signedIn(caller: Caller) {
+/** Role of the user in the zoo, or null without a (valid) membership. */
+export async function memberRole(db: Firestore, zooId: string, uid: string): Promise<ZooRole | null> {
+  const role = ZooRoleSchema.safeParse((await db.doc(`zoos/${zooId}/members/${uid}`).get()).get("role"));
+  return role.success ? role.data : null;
+}
+
+export function signedIn(caller: Caller) {
   if (!caller) throw new HttpsError("unauthenticated", "Bitte zuerst anmelden.");
   return caller;
 }

@@ -25,8 +25,6 @@ import {
 import { connectFunctionsEmulator, getFunctions, httpsCallable, type Functions } from "firebase/functions";
 import { connectStorageEmulator, getStorage } from "firebase/storage";
 import {
-  type PublishRepository,
-  type ZooId,
   type ZooRepositoryFactory,
   ZooMembershipSchema,
   ZooRoleSchema,
@@ -46,6 +44,8 @@ import {
   type ZooMembership,
 } from "../../application";
 import { createFirebaseRepositoryFactory } from "./firebase-repositories";
+import { FirebasePublishRepository } from "./firebase-publish-repository";
+import { functionsError } from "./firestore-paths";
 import type { FirebaseSettings } from "./firebase-settings";
 
 const EMULATOR_HOST = "127.0.0.1";
@@ -134,17 +134,6 @@ class FirebaseMembershipRepository implements MembershipRepository {
   }
 }
 
-function functionsError(error: unknown): Error {
-  // HttpsError messages of our functions are already German and meant for the user.
-  if (error instanceof FirebaseError) {
-    const message = error.code === "functions/internal" || error.code === "functions/unavailable"
-      ? "Der Server ist nicht erreichbar. Bitte später erneut versuchen."
-      : error.message;
-    return new Error(message, { cause: error });
-  }
-  return error instanceof Error ? error : new Error("Unbekannter Fehler");
-}
-
 class FirebaseZooAdminService implements ZooAdminService {
   constructor(private readonly firestore: Firestore, private readonly functions: Functions) {}
 
@@ -189,11 +178,7 @@ export type FirebaseSession = { auth: AuthService; memberships: MembershipReposi
 /** Region of the Cloud Functions (functions/src/index.ts). */
 const FUNCTIONS_REGION = "europe-west3";
 
-/**
- * @param publishRepository Where publications of a zoo go until the server-side publish function
- *   exists (step 6); the draft itself is stored in Firestore and Storage.
- */
-export function createFirebaseSession(settings: FirebaseSettings, publishRepository: (zooId: ZooId) => PublishRepository): FirebaseSession {
+export function createFirebaseSession(settings: FirebaseSettings): FirebaseSession {
   const app = initializeApp({
     apiKey: settings.apiKey,
     authDomain: settings.authDomain,
@@ -216,6 +201,7 @@ export function createFirebaseSession(settings: FirebaseSettings, publishReposit
     auth: new FirebaseAuthService(auth),
     memberships: new FirebaseMembershipRepository(firestore),
     admin: new FirebaseZooAdminService(firestore, functions),
-    repositories: createFirebaseRepositoryFactory(firestore, storage, publishRepository),
+    repositories: createFirebaseRepositoryFactory(firestore, storage,
+      (zooId, content) => new FirebasePublishRepository(firestore, storage, functions, zooId, content)),
   };
 }

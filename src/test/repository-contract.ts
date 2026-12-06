@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { publishProject, setBackground, type ZooRepositories, type ZooRepositoryFactory } from "../application";
+import { setBackground, type ZooRepositories, type ZooRepositoryFactory } from "../application";
 import { createEmptyProject, type MapProject } from "../domain";
 
 /**
@@ -163,14 +163,14 @@ export function describeRepositoryContract(name: string, createBackend: () => Re
         const { a } = await open();
         const map = project("map", "Karte");
         expect(await a.publishRepository.getLatest("map")).toBeUndefined();
-        const first = await publishProject(map, { publishedAt: "2026-12-01T01:00:00.000Z" }, a.publishRepository);
-        const second = await publishProject(map, { publishedAt: "2026-12-01T02:00:00.000Z" }, a.publishRepository);
-        expect([first.version, second.version]).toEqual([1, 2]);
+        const first = await a.publishRepository.publishDraft(map, { publishedAt: "2026-12-01T01:00:00.000Z" });
+        const second = await a.publishRepository.publishDraft({ ...map, title: "Neu" }, { publishedAt: "2026-12-01T02:00:00.000Z" });
+        expect(first).toEqual({ projectId: "map", version: 1, publishedAt: "2026-12-01T01:00:00.000Z" });
+        expect(second.version).toBe(2);
         expect(await a.publishRepository.getLatest("map")).toEqual(second);
-        expect(await a.publishRepository.getVersion("map", 1)).toEqual(first);
+        expect(await a.publishRepository.getVersion("map", 1)).toMatchObject({ projectId: "map", version: 1, publishedAt: "2026-12-01T01:00:00.000Z" });
         expect(await a.publishRepository.getVersion("map", 3)).toBeUndefined();
         expect((await a.publishRepository.list("map")).map((entry) => entry.version)).toEqual([2, 1]);
-        await expect(a.publishRepository.publish(second)).rejects.toThrow("already exists");
         expect(await a.publishRepository.getLatest("other-map")).toBeUndefined();
         expect(await a.publishRepository.list("other-map")).toEqual([]);
       });
@@ -178,10 +178,10 @@ export function describeRepositoryContract(name: string, createBackend: () => Re
       it("counts versions per zoo and keeps publications apart", async () => {
         const { a, b } = await open();
         const map = project("map", "Karte");
-        await publishProject(map, { publishedAt: "2026-12-01T01:00:00.000Z" }, a.publishRepository);
-        await publishProject(map, { publishedAt: "2026-12-01T02:00:00.000Z" }, a.publishRepository);
+        await a.publishRepository.publishDraft(map, { publishedAt: "2026-12-01T01:00:00.000Z" });
+        await a.publishRepository.publishDraft(map, { publishedAt: "2026-12-01T02:00:00.000Z" });
         expect(await b.publishRepository.getLatest("map")).toBeUndefined();
-        const own = await publishProject(map, { publishedAt: "2026-12-01T03:00:00.000Z" }, b.publishRepository);
+        const own = await b.publishRepository.publishDraft(map, { publishedAt: "2026-12-01T03:00:00.000Z" });
         expect(own.version).toBe(1);
         expect((await b.publishRepository.list("map")).map((entry) => entry.version)).toEqual([1]);
         expect((await a.publishRepository.getLatest("map"))?.version).toBe(2);

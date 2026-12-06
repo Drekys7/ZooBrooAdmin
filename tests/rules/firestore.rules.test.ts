@@ -29,12 +29,22 @@ describe("Firestore: nicht angemeldet", () => {
     await assertFails(getDocs(collectionGroup(db, "members")));
   });
 
-  it("reads only public manifests, publications and domains", async () => {
+  it("reads only public manifests and domains", async () => {
     const db = anonymous();
     await assertSucceeds(getDoc(doc(db, "publicMaps/zoo-a")));
-    await assertSucceeds(getDoc(doc(db, "zoos/zoo-a/publications/1")));
     await assertSucceeds(getDoc(doc(db, "domains/karte.zoo-a.example")));
+    await assertFails(getDoc(doc(db, "zoos/zoo-a/publications/1")));
     await assertFails(setDoc(doc(db, "publicMaps/zoo-a"), { currentVersion: 99 }));
+  });
+});
+
+describe("Firestore: Veröffentlichungen", () => {
+  it("are readable by members of the zoo only", async () => {
+    await assertSucceeds(getDoc(doc(as(users.viewerA.uid), "zoos/zoo-a/publications/1")));
+    await assertSucceeds(getDocs(collection(as(users.editorA.uid), "zoos/zoo-a/publications")));
+    await assertSucceeds(getDoc(doc(platformAdmin(), "zoos/zoo-a/publications/1")));
+    await assertFails(getDoc(doc(as(users.viewerA.uid), "zoos/zoo-b/publications/1")));
+    await assertFails(getDoc(doc(as(STRANGER), "zoos/zoo-a/publications/1")));
   });
 });
 

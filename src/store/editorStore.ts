@@ -11,7 +11,6 @@ import {
   deleteItem,
   duplicateItem,
   moveItem,
-  publishProject,
   setBackground,
   setBackgroundColor,
   updateCategory,
@@ -123,6 +122,8 @@ function opened(): ZooRepositories {
 }
 const history = new CommandHistory(150)
 let saveTimer: ReturnType<typeof setTimeout> | null = null
+let pendingSave: MapProject | null = null
+let saveInFlight: Promise<void> = Promise.resolve()
 let initialized = false
 
 function selection(ids: string | null | readonly string[]) {
@@ -207,18 +208,41 @@ function errorMessage(error: unknown) {
 export const useEditorStore = create<EditorState>((set, get) => {
   const syncHistory = () => set({ canUndo: history.canUndo(), canRedo: history.canRedo(), journal: history.getJournal() })
 
+  const saveNow = async (project: MapProject) => {
+    set({ saveStatus: 'saving' })
+    try {
+      await zoo.contentRepository.save(project)
+      if (get().project?.updatedAt === project.updatedAt) set({ saveStatus: 'saved' })
+    } catch (error) {
+      set({ error: `Projekt konnte nicht gespeichert werden: ${errorMessage(error)}`, saveStatus: 'dirty' })
+      throw error
+    }
+  }
+
   const scheduleSave = (project: MapProject) => {
     if (saveTimer) clearTimeout(saveTimer)
+    pendingSave = project
     set({ saveStatus: 'dirty' })
-    saveTimer = setTimeout(async () => {
-      set({ saveStatus: 'saving' })
-      try {
-        await zoo.contentRepository.save(project)
-        if (get().project?.updatedAt === project.updatedAt) set({ saveStatus: 'saved' })
-      } catch (error) {
-        set({ error: `Projekt konnte nicht gespeichert werden: ${errorMessage(error)}`, saveStatus: 'dirty' })
-      }
+    saveTimer = setTimeout(() => {
+      saveTimer = null
+      pendingSave = null
+      saveInFlight = saveNow(project).catch(() => undefined)
     }, 550)
+  }
+
+  /** Writes a scheduled save at once and waits for saves in flight (before publishing). */
+  const flushSave = async () => {
+    if (saveTimer && pendingSave) {
+      clearTimeout(saveTimer)
+      saveTimer = null
+      const project = pendingSave
+      pendingSave = null
+      await saveInFlight
+      await saveNow(project)
+      return
+    }
+    await saveInFlight
+    if (get().saveStatus === 'dirty') throw new Error('Die letzten Änderungen konnten nicht gespeichert werden. Bitte die Meldung beachten und erneut versuchen.')
   }
 
   const commit = (type: OperationType, entityType: 'project' | 'item' | 'category' | 'event' | 'asset', entityId: string, command: (project: MapProject) => MapProject) => {
@@ -518,10 +542,10 @@ export const useEditorStore = create<EditorState>((set, get) => {
       for (const id of [font?.regularAssetId, font?.boldAssetId, zoneFont?.regularAssetId, zoneFont?.boldAssetId]) {
         if (id && (await zoo.assetRepository.get(id))?.asset.kind !== 'font') throw new Error('Eine verwendete Schriftdatei fehlt.')
       }
-      const resolveUrl = (assetId: string) => `assets/${assetId}`
-      const snapshot = await publishProject(project, {}, zoo.publishRepository, resolveUrl)
-      set({ lastPublishedAt: snapshot.publishedAt, publishedVersion: snapshot.version })
-      return snapshot.version
+      await flushSave()
+      const publication = await zoo.publishRepository.publishDraft(get().project ?? project)
+      set({ lastPublishedAt: publication.publishedAt, publishedVersion: publication.version })
+      return publication.version
     },
   }
 })

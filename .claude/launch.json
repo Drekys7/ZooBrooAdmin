@@ -16,6 +16,14 @@
       "url": "http://127.0.0.1:5175"
     },
     {
+      "name": "client-emulators",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "C:/Users/ssbor/Documents/GitHub/ZoobrooClient", "run", "dev", "--", "--port", "5176"],
+      "env": { "VITE_MAP_MANIFEST_URL": "http://127.0.0.1:9199/v0/b/demo-zoobros.appspot.com/o/zoos%2Fzoo-nord%2Fpublished%2Fmanifest.json?alt=media" },
+      "port": 5176,
+      "url": "http://127.0.0.1:5176"
+    },
+    {
       "name": "client",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["--prefix", "C:/Users/ssbor/Documents/GitHub/ZoobrooClient", "run", "dev"],

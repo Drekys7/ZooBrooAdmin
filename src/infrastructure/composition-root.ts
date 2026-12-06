@@ -32,7 +32,7 @@ export function createLocalApplication(databaseName = DEFAULT_DATABASE_NAME): Ap
           zooId,
           contentRepository: new LocalContentRepository(database, zooId),
           assetRepository: new LocalAssetRepository(database, zooId),
-          publishRepository: new LocalPublishRepository(database, zooId),
+          publishRepository: new LocalPublishRepository(database, zooId, (assetId) => `assets/${assetId}`),
         },
       };
       zoos.set(zooId, zoo);
@@ -60,9 +60,9 @@ export const createApplicationContainer = createLocalApplication;
 type Env = Record<string, string | boolean | undefined>;
 
 /**
- * `local` (default): no sign-in, one local zoo. `firebase`: sign-in, zoo selection and the draft
- * (content and media) in Firebase (`VITE_BACKEND=firebase`, see `.env.example`). Publications stay
- * in the browser per zoo until the server-side publish function exists (step 6).
+ * `local` (default): no sign-in, one local zoo, publications in the browser. `firebase`: sign-in,
+ * zoo selection, the draft (content and media) in Firebase and publishing by the Cloud Function
+ * `publishMap` (`VITE_BACKEND=firebase`, see `.env.example`).
  */
 export type BackendMode = "local" | "firebase";
 
@@ -84,6 +84,5 @@ export async function createSessionServices(env: Env = import.meta.env): Promise
     import("./firebase/firebase-settings"),
     import("./firebase/firebase-session"),
   ]);
-  const publications = createLocalApplication();
-  return createFirebaseSession(readFirebaseSettings(env), (zooId) => publications.forZoo(zooId).publishRepository);
+  return createFirebaseSession(readFirebaseSettings(env));
 }

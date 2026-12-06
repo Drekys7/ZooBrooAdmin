@@ -11,27 +11,18 @@ import {
 } from "firebase/firestore";
 import { MapProjectSchema, type MapProject } from "../../domain";
 import { DraftConflictError, type ContentRepository, type ZooId } from "../../application";
+import { assembleDraft, DRAFT_PARTS as PARTS, draftRevisionOf, type DraftPart } from "./draft-document";
 import { documentId, plain, repositoryError } from "./firestore-paths";
 
 /**
- * Draft layout in Firestore:
- *
- *   zoos/{zooId}/maps/{projectId}               project fields, entry order, draftRevision
- *   zoos/{zooId}/maps/{projectId}/categories/{id}
- *   zoos/{zooId}/maps/{projectId}/items/{id}
- *   zoos/{zooId}/maps/{projectId}/events/{id}
- *
- * Entries are separate documents, so moving one marker writes one item document plus the map
- * document instead of the whole project, and a large zoo stays far below the 1 MiB document limit.
- * The order of the lists lives in the map document; entry documents missing from it are ignored
- * (leftovers of an interrupted save never reappear).
+ * Draft in Firestore (layout in draft-document.ts). Entries are separate documents, so moving one
+ * marker writes one item document plus the map document instead of the whole project, and a large
+ * zoo stays far below the 1 MiB document limit.
  *
  * Every save runs in a transaction that checks `draftRevision`: if the draft changed since this
  * repository read or wrote it, the save fails with `DraftConflictError` instead of overwriting.
  */
-const PARTS = ["categories", "items", "events"] as const;
-type Part = (typeof PARTS)[number];
-const ORDER: Record<Part, "categoryOrder" | "itemOrder" | "eventOrder"> = { categories: "categoryOrder", items: "itemOrder", events: "eventOrder" };
+type Part = DraftPart;
 
 /** Firestore allows 500 writes per transaction or batch; keep room for the map document. */
 const WRITES_PER_COMMIT = 450;
@@ -118,6 +109,15 @@ export class FirebaseContentRepository implements ContentRepository {
     this.known.set(project.id, { revision, project });
   }
 
+  /**
+   * Revision of the draft as this window last read or saved it, after waiting for queued saves;
+   * undefined if this window has not loaded the project yet.
+   */
+  async savedRevision(projectId: string): Promise<number | undefined> {
+    await this.queue;
+    return this.known.get(projectId)?.revision;
+  }
+
   async delete(projectId: string): Promise<void> {
     const mapRef = this.mapRef(projectId);
     try {
@@ -149,17 +149,10 @@ export class FirebaseContentRepository implements ContentRepository {
       }
       const snapshots = await Promise.all(PARTS.map((part) => getDocs(collection(mapRef, part))));
       const after = await getDoc(mapRef);
-      const revision = Number(map.get("draftRevision") ?? 0);
-      if (Number(after.get("draftRevision") ?? 0) !== revision && attempt < READ_ATTEMPTS) continue;
-      const data = map.data();
-      const lists = Object.fromEntries(PARTS.map((part, index) => {
-        const byId = new Map(snapshots[index].docs.map((entry) => [String(entry.get("id")), entry.data()]));
-        const order = Array.isArray(data[ORDER[part]]) ? (data[ORDER[part]] as unknown[]).map(String) : [];
-        return [part, order.flatMap((id) => (byId.has(id) ? [byId.get(id)] : []))];
-      }));
-      const { draftRevision: _revision, categoryOrder: _categories, itemOrder: _items, eventOrder: _events, ...head } = data;
-      void _revision; void _categories; void _items; void _events;
-      const project = MapProjectSchema.parse({ ...head, ...lists });
+      const revision = draftRevisionOf(map.data());
+      if (draftRevisionOf(after.data() ?? {}) !== revision && attempt < READ_ATTEMPTS) continue;
+      const entries = Object.fromEntries(PARTS.map((part, index) => [part, snapshots[index].docs.map((entry) => entry.data())])) as Record<Part, DocumentData[]>;
+      const project = assembleDraft(map.data(), entries);
       this.known.set(project.id, { revision, project });
       return project;
     }
