@@ -8,3 +8,5 @@ tmp/
 .env.*
 !.env.example
 .DS_Store
+.firebase/
+.firebase-emulator-data/

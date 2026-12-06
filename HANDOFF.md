@@ -55,7 +55,12 @@
 
 ## 2. Текущая задача
 
-**Следующий шаг (2026-12-06):** шаг 1 плана Firebase (раздел 3) — начать с локальных эмуляторов Firebase (Auth, Firestore, Storage, Functions), без реального проекта. Реальный проект (Blaze, регион `europe-west3`) владелец создаёт сам в консоли. Шаг 0 сделан и запушен.
+**Следующий шаг:** шаг 2 плана Firebase (раздел 3) — `zooId` в интерфейсах репозиториев и общие контрактные тесты. Шаги 0 и 1 сделаны и запушены.
+
+**Firebase-проект (2026-12-06):** Project ID **`zoobros-dev`** (аккаунт владельца, Blaze), Storage `zoobros-dev.firebasestorage.app`, Firestore создан. Регион визуально не проверен — владелец выбирал `europe-west3`; сверить в консоли. Prod-проект — позже, перед пилотом. Старые проекты `zoo-test` (`zoo-test-fa283`, `zoo-test-2c6c3`) не используем и не трогаем.
+- **Шаг 1, сделан 2026-12-06 (закоммичено и запушено):** `.firebaserc` (`default`/`dev` → `zoobros-dev`), `firebase.json` (Firestore, Storage, эмуляторы Auth 9099, Firestore 8080, Storage 9199, UI 4000), `firestore.rules` и `storage.rules` — deny all, `firestore.indexes.json` пустой; `firebase-tools` 15.38.1 в devDependencies; `npm run emulators` запускает эмуляторы с демо-проектом `demo-zoobros` (реальный проект не трогается); `.firebase/` и `.firebase-emulator-data/` в `.gitignore`.
+- Проверено 2026-12-06: установлен JDK Temurin 21 (`C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot`, через winget; Java 1.8 осталась). Все три эмулятора стартуют, запись в Firestore и Storage без авторизации отклоняется (403). Тесты 198/198, `tsc -b` чисто, lint 0 ошибок. Если `npm run emulators` ругается на Java < 21 — перезапустить терминал/Claude Desktop (PATH) или выставить `JAVA_HOME` на этот JDK. Эмулятор Functions не настроен — добавим вместе с `functions/` (шаг 4, `createZoo`).
+- `npm install` сообщает 37 уязвимостей (в основном транзитивные от `firebase-tools`), не разбирались.
 
 **Задача 2026-12-06: подложка Оснабрюка из Illustrator.** Зоопарк прислал вектор `Lageplan-261127.ai` (лежит у владельца в `C:\Users\ssbor\Downloads\Telegram Desktop\`, в репозиторий не кладём). Файл CMYK, 13 слоёв: `Legende`, `Öffnungszeiten`, `Icons WC etc.`, `Beschriftungen Areale`, `div. Beschriftungen` (текст и значки, у нас их рисует UI) + `Pfeile Weg`, `Tiere`, `Treppe`, `Holzplattform & Brücken`, `Gebäude etc.`, `Gehege`, `Wasser`, `Flächen`. Дорожки — один объект `Weg` в слое `Flächen` (залитая область, 25 контуров). Отсутствующие шрифты (Текст → Сопоставить отсутствующие шрифты): `CaesarDressing`, `Inter-Regular`, `Inter-SemiBold` — свободные (OFL, Google Fonts), качать самим; `SparkasseHead-Regular` — фирменный шрифт Sparkasse, не просить, вместо него логотип спонсора. Для подложки шрифты неважны (текст скрыт). Вопросы к зоопарку по файлам — в HANDOFF, раздел 5.
 - Скрипт `scripts/illustrator/zoobroo-export-map.jsx` (Illustrator: Datei → Skripte → Anderes Skript, Ctrl+F12). Диалог с галочками слоёв (текстовые слои сняты по умолчанию), ширина, отступ, имя объекта дорожек. Пишет в `<имя>-zoobroo/` рядом с .ai: `basemap.png` (обрезано по рисунку), `wege.json` (контуры дорожек в координатах `0…1` относительно PNG, `fillRule`), `wege.svg` (превью контура поверх PNG), `zoobroo-export.json` (границы, слои). Видимость слоёв восстанавливается, .ai не сохраняется.
@@ -217,6 +222,9 @@ npm run build
 ## 7. Журнал сессий
 
 Новые записи — сверху. Кратко: что сделано, что осталось.
+
+### 2026-12-06 (Firebase, шаг 1)
+- Владелец создал проект `zoobros-dev` (Blaze, Firestore + Storage). В репозиторий добавлены конфиги Firebase, rules deny all, `firebase-tools`, `npm run emulators`. Поставлен JDK 21, все эмуляторы (Auth, Firestore, Storage) проверены, deny-all работает. Закоммичено и запушено.
 
 ### 2026-12-06
 - Разобран `Lageplan-261127.ai` Оснабрюка (слои — в разделе 2). Написан и проверен `scripts/illustrator/zoobroo-export-map.jsx`: PNG 8000 px без текста + контур дорожек `wege.json`/`wege.svg`. Не закоммичено, в админку подложка не загружена.
