@@ -1,10 +1,48 @@
 rules_version = '2';
 
-// Deny by default. Regeln für Medien pro Zoo folgen mit den Firebase-Repositories (Schritt 5).
+// Deny by default. Rollen kommen aus Firestore zoos/{zooId}/members/{uid}, wie in firestore.rules.
 service firebase.storage {
   match /b/{bucket}/o {
-    match /{allPaths=**} {
-      allow read, write: if false;
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isPlatformAdmin() {
+      return signedIn() && request.auth.token.get('platformAdmin', false) == true;
+    }
+
+    function memberPath(zooId) {
+      return /databases/(default)/documents/zoos/$(zooId)/members/$(request.auth.uid);
+    }
+
+    function hasRole(zooId, roles) {
+      return signedIn() && firestore.exists(memberPath(zooId)) && firestore.get(memberPath(zooId)).data.role in roles;
+    }
+
+    function canReadDraft(zooId) {
+      return hasRole(zooId, ['owner', 'admin', 'editor', 'viewer']) || isPlatformAdmin();
+    }
+
+    function canEditDraft(zooId) {
+      return hasRole(zooId, ['owner', 'admin', 'editor']);
+    }
+
+    // Bilder bis 50 MB (Kartenhintergrund 8000 px), Schriften WOFF2/TTF bis 2 MB.
+    function isAllowedUpload() {
+      return (request.resource.contentType.matches('image/.*') && request.resource.size <= 50 * 1024 * 1024)
+        || (request.resource.contentType in ['font/woff2', 'font/ttf'] && request.resource.size <= 2 * 1024 * 1024);
+    }
+
+    match /zoos/{zooId}/draft-assets/{path=**} {
+      allow read: if canReadDraft(zooId);
+      allow create, update: if canEditDraft(zooId) && isAllowedUpload();
+      allow delete: if canEditDraft(zooId);
+    }
+
+    // Veröffentlichte Dateien sind öffentlich und unveränderlich; nur die Publish-Funktion schreibt.
+    match /zoos/{zooId}/published/{path=**} {
+      allow read: if true;
+      allow write: if false;
     }
   }
 }

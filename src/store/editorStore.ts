@@ -24,6 +24,7 @@ import {
   type UpdateProfileInput,
   type OperationRecord,
   type OperationType,
+  type ZooRepositories,
 } from '../application'
 import { createEmptyProject, seedProjectTranslations, type Asset, type MapCategory, type MapEvent, type MapItem, type MapProject, type MapSettings, type NormalizedPosition } from '../domain'
 import { createLocalApplication, LOCAL_ZOO_ID } from '../infrastructure'
@@ -54,7 +55,8 @@ interface EditorState {
   canRedo: boolean
   journal: readonly OperationRecord[]
   dragPreview: { itemId: string; position: NormalizedPosition } | null
-  initialize: () => Promise<void>
+  /** Opens the zoo chosen after sign-in (or the local zoo). Can run only once per page load. */
+  initialize: (zooId: string) => Promise<void>
   setSearch: (search: string) => void
   setVisibilityFilter: (filter: VisibilityFilter) => void
   setSelectedCategoryId: (id: string | null) => void
@@ -95,9 +97,18 @@ interface EditorState {
   publish: () => Promise<number>
 }
 
+// Map content is stored locally per zoo until the Firebase repositories exist (step 5).
 const container = createLocalApplication()
-// Until accounts and zoo selection exist (Firebase step 3), the admin edits the single local zoo.
-const zoo = container.forZoo(LOCAL_ZOO_ID)
+let openedZoo: ZooRepositories | null = null
+const zoo = {
+  get contentRepository() { return opened().contentRepository },
+  get assetRepository() { return opened().assetRepository },
+  get publishRepository() { return opened().publishRepository },
+}
+function opened(): ZooRepositories {
+  if (!openedZoo) throw new Error('Es ist kein Zoo geöffnet.')
+  return openedZoo
+}
 const history = new CommandHistory(150)
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 let initialized = false
@@ -226,14 +237,18 @@ export const useEditorStore = create<EditorState>((set, get) => {
     journal: [],
     dragPreview: null,
 
-    initialize: async () => {
+    initialize: async (zooId) => {
       if (initialized) return
       initialized = true
       try {
-        await container.prepareLocalData()
+        openedZoo = container.forZoo(zooId)
+        const localZoo = zooId === LOCAL_ZOO_ID
+        // The test-release reset and the demo start template belong to the single local zoo only;
+        // every other zoo starts with an empty project.
+        if (localZoo) await container.prepareLocalData()
         let projects = await zoo.contentRepository.list()
         if (projects.length === 0) {
-          let template = await loadStartupTemplate(zoo.assetRepository)
+          let template = localZoo ? await loadStartupTemplate(zoo.assetRepository) : null
           if (!template) {
             await ensureBuiltinIcons()
             template = buildDefaultProject()

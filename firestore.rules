@@ -1,10 +1,70 @@
 rules_version = '2';
 
-// Deny by default. Zugriffsregeln pro Zoo (zoos/{zooId}, members/{uid}) folgen mit den Konten (Schritt 3).
+// Deny by default. Mandantengrenze ist zoos/{zooId}; Rollen stehen in zoos/{zooId}/members/{uid}
+// (owner | admin | editor | viewer) und werden nur von vertrauenswürdigem Servercode geschrieben.
+// platformAdmin ist eine globale Custom Claim, die nur über das Admin SDK gesetzt wird.
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if false;
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isPlatformAdmin() {
+      return signedIn() && request.auth.token.get('platformAdmin', false) == true;
+    }
+
+    function memberPath(zooId) {
+      return /databases/$(database)/documents/zoos/$(zooId)/members/$(request.auth.uid);
+    }
+
+    function hasRole(zooId, roles) {
+      return signedIn() && exists(memberPath(zooId)) && get(memberPath(zooId)).data.role in roles;
+    }
+
+    function canReadDraft(zooId) {
+      return hasRole(zooId, ['owner', 'admin', 'editor', 'viewer']) || isPlatformAdmin();
+    }
+
+    function canEditDraft(zooId) {
+      return hasRole(zooId, ['owner', 'admin', 'editor']);
+    }
+
+    match /zoos/{zooId} {
+      allow read: if canReadDraft(zooId);
+      // Name, Slug, Abonnement und Veröffentlichungszeiger ändert nur Servercode.
+      allow write: if false;
+
+      match /members/{userId} {
+        allow read: if canReadDraft(zooId) || (signedIn() && request.auth.uid == userId);
+        allow write: if false;
+      }
+
+      // Entwurfsdaten. Die genaue Struktur legt Schritt 5 (Firebase-Repositories) fest.
+      match /{collection}/{documentId} {
+        allow read: if collection in ['categories', 'items', 'assets'] && canReadDraft(zooId);
+        allow write: if collection in ['categories', 'items', 'assets'] && canEditDraft(zooId);
+      }
+
+      match /publications/{version} {
+        allow read: if true;
+        allow write: if false;
+      }
+    }
+
+    // Eigene Mitgliedschaften über alle Zoos finden (Zoo-Auswahl nach der Anmeldung).
+    // Die Abfrage muss nach uid == eigene uid filtern.
+    match /{path=**}/members/{userId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    match /domains/{hostname} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /publicMaps/{zooId} {
+      allow read: if true;
+      allow write: if false;
     }
   }
 }

@@ -1,4 +1,4 @@
-import { parseZooId, type ZooId, type ZooRepositories, type ZooRepositoryFactory } from "../application";
+import { parseZooId, type AuthService, type MembershipRepository, type ZooId, type ZooRepositories, type ZooRepositoryFactory } from "../application";
 import { LocalAssetRepository } from "./local-asset-repository";
 import { LocalContentRepository } from "./local-content-repository";
 import { ZooMapLocalDatabase } from "./local-database";
@@ -56,3 +56,26 @@ export function createLocalZoo(databaseName?: string, zooId: string = LOCAL_ZOO_
 }
 
 export const createApplicationContainer = createLocalApplication;
+
+type Env = Record<string, string | boolean | undefined>;
+
+/**
+ * `local` (default): no sign-in, one local zoo. `firebase`: sign-in and zoo selection via Firebase
+ * (`VITE_BACKEND=firebase`, see `.env.example`). Map content stays local per zoo until step 5.
+ */
+export type BackendMode = "local" | "firebase";
+
+export function backendMode(env: Env = import.meta.env): BackendMode {
+  return env.VITE_BACKEND === "firebase" ? "firebase" : "local";
+}
+
+export type SessionServices = { auth: AuthService; memberships: MembershipRepository };
+
+/** Loads the Firebase SDK only when it is needed, so the local mode does not ship it. */
+export async function createSessionServices(env: Env = import.meta.env): Promise<SessionServices> {
+  const [{ readFirebaseSettings }, { createFirebaseSession }] = await Promise.all([
+    import("./firebase/firebase-settings"),
+    import("./firebase/firebase-session"),
+  ]);
+  return createFirebaseSession(readFirebaseSettings(env));
+}

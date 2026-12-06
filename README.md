@@ -91,6 +91,21 @@ Ein Medium darf nur gelöscht werden, wenn es weder von der Karte noch von einer
 
 ## Migration zu Firebase
 
-Der Plan für Firestore-Sammlungen, Storage-Pfade, Authentication, Security Rules und die Umschaltung der Repository-Implementierungen ist in [FIREBASE_MIGRATION.md](./FIREBASE_MIGRATION.md) beschrieben. Firebase ist bewusst nicht im aktuellen Bundle enthalten.
+Der Plan für Firestore-Sammlungen, Storage-Pfade, Authentication, Security Rules und die Umschaltung der Repository-Implementierungen ist in [FIREBASE_MIGRATION.md](./FIREBASE_MIGRATION.md) beschrieben.
+
+### Anmeldung mit Firebase (Emulatoren)
+
+Standardmäßig (`VITE_BACKEND` nicht gesetzt) startet die Admin-Oberfläche ohne Anmeldung mit einem lokalen Zoo. Im Firebase-Modus melden sich Benutzer mit E-Mail und Passwort an und wählen einen Zoo, dem sie über `zoos/{zooId}/members/{uid}` zugeordnet sind. Die Karteninhalte liegen vorerst weiterhin lokal in IndexedDB, getrennt pro Zoo. Das Firebase SDK wird nur im Firebase-Modus nachgeladen.
+
+Für die Emulatoren ist Java 21 oder neuer erforderlich.
+
+```bash
+npm run emulators        # Terminal 1: Auth, Firestore, Storage, UI auf http://127.0.0.1:4000
+npm run emulators:seed   # Terminal 2: zwei Testzoos und Testkonten (siehe scripts/seed-emulators.mjs)
+npm run dev:firebase     # Admin im Firebase-Modus auf http://127.0.0.1:5175
+npm run test:rules       # Firestore- und Storage-Regeln mit zwei Zoos testen
+```
+
+Für ein echtes Firebase-Projekt `.env.example` nach `.env.local` kopieren und ausfüllen.
 
 Die verbindliche Zielarchitektur für Speichern, atomare Veröffentlichung, Versionierung, Client-Aktualisierung, Caching und Rollback steht in [docs/PUBLISHING_ARCHITECTURE.md](./docs/PUBLISHING_ARCHITECTURE.md).

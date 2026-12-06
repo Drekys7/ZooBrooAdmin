@@ -1,0 +1,142 @@
+import { assertFails, assertSucceeds, type RulesTestEnvironment } from "@firebase/rules-unit-testing";
+import { collectionGroup, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { createEnvironment, PLATFORM_ADMIN, seedFirestore, STRANGER, users } from "./setup";
+
+let environment: RulesTestEnvironment;
+
+beforeAll(async () => {
+  environment = await createEnvironment();
+});
+afterAll(async () => {
+  await environment.cleanup();
+});
+beforeEach(async () => {
+  await environment.clearFirestore();
+  await seedFirestore(environment);
+});
+
+const as = (uid: string) => environment.authenticatedContext(uid).firestore();
+const anonymous = () => environment.unauthenticatedContext().firestore();
+const platformAdmin = () => environment.authenticatedContext(PLATFORM_ADMIN, { platformAdmin: true }).firestore();
+
+describe("Firestore: nicht angemeldet", () => {
+  it("sees no draft data", async () => {
+    const db = anonymous();
+    await assertFails(getDoc(doc(db, "zoos/zoo-a")));
+    await assertFails(getDoc(doc(db, "zoos/zoo-a/items/lion")));
+    await assertFails(getDoc(doc(db, "zoos/zoo-a/members/owner-a")));
+    await assertFails(getDocs(collectionGroup(db, "members")));
+  });
+
+  it("reads only public manifests, publications and domains", async () => {
+    const db = anonymous();
+    await assertSucceeds(getDoc(doc(db, "publicMaps/zoo-a")));
+    await assertSucceeds(getDoc(doc(db, "zoos/zoo-a/publications/1")));
+    await assertSucceeds(getDoc(doc(db, "domains/karte.zoo-a.example")));
+    await assertFails(setDoc(doc(db, "publicMaps/zoo-a"), { currentVersion: 99 }));
+  });
+});
+
+describe("Firestore: Mandantentrennung", () => {
+  it("lets a member read the own zoo but nothing of another zoo", async () => {
+    const db = as(users.viewerA.uid);
+    await assertSucceeds(getDoc(doc(db, "zoos/zoo-a")));
+    await assertSucceeds(getDoc(doc(db, "zoos/zoo-a/items/lion")));
+    await assertSucceeds(getDoc(doc(db, "zoos/zoo-a/members/owner-a")));
+    await assertFails(getDoc(doc(db, "zoos/zoo-b")));
+    await assertFails(getDoc(doc(db, "zoos/zoo-b/items/lion")));
+    await assertFails(getDoc(doc(db, "zoos/zoo-b/members/owner-b")));
+  });
+
+  it("does not let an editor of zoo A write drafts of zoo B", async () => {
+    const db = as(users.editorA.uid);
+    await assertFails(setDoc(doc(db, "zoos/zoo-b/items/tiger"), { title: "Tiger" }));
+    await assertFails(updateDoc(doc(db, "zoos/zoo-b/items/lion"), { title: "Gehackt" }));
+    await assertFails(deleteDoc(doc(db, "zoos/zoo-b/items/lion")));
+  });
+
+  it("gives a signed-in user without membership no access", async () => {
+    const db = as(STRANGER);
+    await assertFails(getDoc(doc(db, "zoos/zoo-a")));
+    await assertFails(getDoc(doc(db, "zoos/zoo-a/items/lion")));
+    await assertFails(setDoc(doc(db, "zoos/zoo-a/items/tiger"), { title: "Tiger" }));
+  });
+});
+
+describe("Firestore: Rollen", () => {
+  it.each([users.ownerA, users.adminA, users.editorA])("lets $role edit draft content", async (user) => {
+    const db = as(user.uid);
+    await assertSucceeds(setDoc(doc(db, "zoos/zoo-a/items/tiger"), { title: "Tiger" }));
+    await assertSucceeds(updateDoc(doc(db, "zoos/zoo-a/items/lion"), { title: "Löwin" }));
+    await assertSucceeds(setDoc(doc(db, "zoos/zoo-a/categories/animals"), { name: "Tiere" }));
+    await assertSucceeds(setDoc(doc(db, "zoos/zoo-a/assets/logo"), { storagePath: "zoos/zoo-a/draft-assets/logo/logo.png" }));
+    await assertSucceeds(deleteDoc(doc(db, "zoos/zoo-a/items/lion")));
+  });
+
+  it("keeps viewers read-only", async () => {
+    const db = as(users.viewerA.uid);
+    await assertSucceeds(getDoc(doc(db, "zoos/zoo-a/items/lion")));
+    await assertFails(setDoc(doc(db, "zoos/zoo-a/items/tiger"), { title: "Tiger" }));
+    await assertFails(updateDoc(doc(db, "zoos/zoo-a/items/lion"), { title: "Löwin" }));
+    await assertFails(deleteDoc(doc(db, "zoos/zoo-a/items/lion")));
+  });
+
+  it.each([users.ownerA, users.editorA])("does not let $role change zoo data, subscription or roles", async (user) => {
+    const db = as(user.uid);
+    await assertFails(updateDoc(doc(db, "zoos/zoo-a"), { subscriptionStatus: "active" }));
+    await assertFails(updateDoc(doc(db, "zoos/zoo-a"), { slug: "neu" }));
+    await assertFails(setDoc(doc(db, "zoos/zoo-new"), { name: "Neuer Zoo" }));
+    await assertFails(updateDoc(doc(db, "zoos/zoo-a/members", user.uid), { role: "owner" }));
+    await assertFails(setDoc(doc(db, "zoos/zoo-a/members/stranger"), { uid: STRANGER, role: "editor" }));
+    await assertFails(setDoc(doc(db, "zoos/zoo-b/members", user.uid), { uid: user.uid, role: "owner" }));
+    await assertFails(deleteDoc(doc(db, "zoos/zoo-a/members/viewer-a")));
+  });
+
+  it("does not let any client role change publications or public manifests", async () => {
+    const db = as(users.ownerA.uid);
+    await assertFails(setDoc(doc(db, "zoos/zoo-a/publications/2"), { version: 2 }));
+    await assertFails(updateDoc(doc(db, "zoos/zoo-a/publications/1"), { version: 5 }));
+    await assertFails(setDoc(doc(db, "publicMaps/zoo-a"), { currentVersion: 2 }));
+    await assertFails(setDoc(doc(db, "domains/evil.example"), { zooId: "zoo-a" }));
+  });
+
+  it("denies unknown collections inside a zoo even for owners", async () => {
+    const db = as(users.ownerA.uid);
+    await assertFails(getDoc(doc(db, "zoos/zoo-a/secrets/x")));
+    await assertFails(setDoc(doc(db, "zoos/zoo-a/secrets/y"), { value: 2 }));
+  });
+});
+
+describe("Firestore: eigene Mitgliedschaften", () => {
+  it("finds the own memberships across zoos", async () => {
+    const db = as(users.editorA.uid);
+    const snapshot = await assertSucceeds(getDocs(query(collectionGroup(db, "members"), where("uid", "==", users.editorA.uid))));
+    expect(snapshot.docs.map((entry) => entry.ref.path)).toEqual(["zoos/zoo-a/members/editor-a"]);
+  });
+
+  it("refuses to list memberships of other users", async () => {
+    const db = as(users.editorA.uid);
+    await assertFails(getDocs(collectionGroup(db, "members")));
+    await assertFails(getDocs(query(collectionGroup(db, "members"), where("uid", "==", users.ownerB.uid))));
+  });
+
+  it("lets a user read the own membership document directly", async () => {
+    await assertSucceeds(getDoc(doc(as(STRANGER), "zoos/zoo-a/members/stranger")));
+  });
+});
+
+describe("Firestore: Plattformadministrator", () => {
+  it("reads every zoo but cannot write", async () => {
+    const db = platformAdmin();
+    await assertSucceeds(getDoc(doc(db, "zoos/zoo-a")));
+    await assertSucceeds(getDoc(doc(db, "zoos/zoo-b/items/lion")));
+    await assertFails(setDoc(doc(db, "zoos/zoo-b/items/tiger"), { title: "Tiger" }));
+    await assertFails(updateDoc(doc(db, "zoos/zoo-a"), { subscriptionStatus: "active" }));
+  });
+
+  it("ignores a forged claim value other than true", async () => {
+    const db = environment.authenticatedContext("forged", { platformAdmin: "true" }).firestore();
+    await assertFails(getDoc(doc(db, "zoos/zoo-a")));
+  });
+});

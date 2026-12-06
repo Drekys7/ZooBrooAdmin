@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityPanel } from './components/ActivityPanel'
 import { AssetManager, type AssetView } from './components/AssetManager'
 import { ConfirmDialog } from './components/ConfirmDialog'
+import { SessionMenu } from './components/SessionGate'
 import { CategoryInspector } from './components/CategoryInspector'
 import { EventManager } from './components/EventManager'
 import { InspectorPanel } from './components/InspectorPanel'
@@ -44,7 +45,7 @@ function formatDate(value: string | null) {
   return new Date(value).toLocaleString('de-DE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
-function App() {
+function App({ zooId }: { zooId: string }) {
   const editor = useEditorStore()
   const [zoneMode, setZoneMode] = useState(false)
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null)
@@ -88,7 +89,7 @@ function App() {
     window.setTimeout(() => setToasts((current) => current.filter((entry) => entry.id !== id)), 3500)
   }, [])
 
-  useEffect(() => { void editor.initialize() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void editor.initialize(zooId) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (editor.error && editor.error !== lastError.current) {
@@ -350,7 +351,7 @@ function App() {
           <button className="button topbar-plain" aria-label="Zooprofil" title="Zooprofil" onClick={() => setProfileOpen(true)}><Building2 size={15}/><span className="optional-label">Zooprofil</span></button>
           <button className="button topbar-plain" aria-label="Ressourcen" title="Ressourcen" onClick={() => { setAssetSelectionField(null); setAssetManagerOpen(true) }}><Archive size={15}/><span className="optional-label">Ressourcen</span></button>
         </div>
-        <div className="topbar-actions"><button className="button publish" onClick={async () => { try { const version = await editor.publish(); toast(`Version ${version} wurde veröffentlicht`) } catch (error) { toast(error instanceof Error ? error.message : 'Veröffentlichungsfehler', 'error') } }}><UploadCloud size={16}/>Veröffentlichen<ChevronDown size={12}/></button></div>
+        <div className="topbar-actions"><SessionMenu /><button className="button publish" onClick={async () => { try { const version = await editor.publish(); toast(`Version ${version} wurde veröffentlicht`) } catch (error) { toast(error instanceof Error ? error.message : 'Veröffentlichungsfehler', 'error') } }}><UploadCloud size={16}/>Veröffentlichen<ChevronDown size={12}/></button></div>
       </header>
 
       <main className="main-grid">
