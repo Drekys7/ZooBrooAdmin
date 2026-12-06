@@ -55,6 +55,8 @@
 
 ## 2. Текущая задача
 
+**Следующий шаг (2026-12-06):** шаг 1 плана Firebase (раздел 3) — начать с локальных эмуляторов Firebase (Auth, Firestore, Storage, Functions), без реального проекта. Реальный проект (Blaze, регион `europe-west3`) владелец создаёт сам в консоли. Шаг 0 сделан и запушен.
+
 **Задача 2026-12-06: подложка Оснабрюка из Illustrator.** Зоопарк прислал вектор `Lageplan-261127.ai` (лежит у владельца в `C:\Users\ssbor\Downloads\Telegram Desktop\`, в репозиторий не кладём). Файл CMYK, 13 слоёв: `Legende`, `Öffnungszeiten`, `Icons WC etc.`, `Beschriftungen Areale`, `div. Beschriftungen` (текст и значки, у нас их рисует UI) + `Pfeile Weg`, `Tiere`, `Treppe`, `Holzplattform & Brücken`, `Gebäude etc.`, `Gehege`, `Wasser`, `Flächen`. Дорожки — один объект `Weg` в слое `Flächen` (залитая область, 25 контуров). Отсутствующие шрифты (Текст → Сопоставить отсутствующие шрифты): `CaesarDressing`, `Inter-Regular`, `Inter-SemiBold` — свободные (OFL, Google Fonts), качать самим; `SparkasseHead-Regular` — фирменный шрифт Sparkasse, не просить, вместо него логотип спонсора. Для подложки шрифты неважны (текст скрыт). Вопросы к зоопарку по файлам — в HANDOFF, раздел 5.
 - Скрипт `scripts/illustrator/zoobroo-export-map.jsx` (Illustrator: Datei → Skripte → Anderes Skript, Ctrl+F12). Диалог с галочками слоёв (текстовые слои сняты по умолчанию), ширина, отступ, имя объекта дорожек. Пишет в `<имя>-zoobroo/` рядом с .ai: `basemap.png` (обрезано по рисунку), `wege.json` (контуры дорожек в координатах `0…1` относительно PNG, `fillRule`), `wege.svg` (превью контура поверх PNG), `zoobroo-export.json` (границы, слои). Видимость слоёв восстанавливается, .ai не сохраняется.
 - Проверено 2026-12-06 на файле Оснабрюка: `basemap.png` 8000 × 4778, 2,7 МБ, текста нет; контур `Weg` совпадает с дорожками на наложении.
@@ -64,7 +66,7 @@
 
 **Предыдущая задача:** пункты 1–2 плана: «профиль зоопарка» и чистка кода от привязки к конкретному зоопарку (выбрано владельцем 2026-12-02).
 **Статус:** готово, проверено владельцем и закоммичено 2026-12-03 в `main`: админка `b3e8c32`, клиент `d54916b`; запушено в `origin/main` обоих репозиториев. Следующую задачу владелец ещё не выбрал (см. раздел 3).
-Git: `C:\Users\ssbor\AppData\Local\GitHubDesktop\app-3.7.1\resources\app\git\cmd\git.exe`, в PATH его нет. В PowerShell 5.1 сообщение коммита передавай файлом (`git commit -F файл`), here-string в аргументах ломается.
+Git: `C:\Users\ssbor\AppData\Local\GitHubDesktop\app-<версия>\resources\app\git\cmd\git.exe` (на 2026-12-06 `app-3.7.1`; после обновления GitHub Desktop папка меняется — бери самую новую `app-*`), в PATH его нет. В PowerShell 5.1 сообщение коммита передавай файлом (`git commit -F файл`), here-string в аргументах ломается.
 
 **Сделано в админке:**
 - Удалены 10 мёртвых миграций с контентом Оснабрюка (`src/infrastructure/*-migration.ts`) и их тесты; `migrateMapMarkers` → `prepareLocalData` в `composition-root.ts`.
