@@ -1,5 +1,6 @@
 import { FileImage, Grid2X2, HardDrive, Image, List, Search, Trash2, Upload, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
+import { DialogFrame, type FrameLayout } from './DialogFrame'
 
 export interface AssetView {
   id: string
@@ -23,6 +24,7 @@ interface AssetManagerProps {
   onDelete: (id: string) => void
   onSelect: (id: string) => void
   onClose: () => void
+  layout?: FrameLayout
 }
 
 const formatBytes = (bytes: number) => bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`
@@ -35,7 +37,7 @@ function acceptsFile(file: File, accept: string) {
   return acceptedTypes.some((type) => type.startsWith('.') ? fileName.endsWith(type) : type.endsWith('/*') ? mimeType.startsWith(type.slice(0, -1)) : mimeType === type)
 }
 
-export function AssetManager({ open, assets, selectionMode, selectionKind, accept = 'image/png,image/jpeg,image/webp,image/svg+xml', onUpload, onDelete, onSelect, onClose }: AssetManagerProps) {
+export function AssetManager({ open, assets, selectionMode, selectionKind, accept = 'image/png,image/jpeg,image/webp,image/svg+xml', onUpload, onDelete, onSelect, onClose, layout = 'dialog' }: AssetManagerProps) {
   const [query, setQuery] = useState('')
   const [view, setView] = useState<'grid' | 'list'>('grid')
   const [draggingFiles, setDraggingFiles] = useState(false)
@@ -76,12 +78,12 @@ export function AssetManager({ open, assets, selectionMode, selectionKind, accep
     if (uploadFiles.length) onUpload(uploadFiles)
   }
   return (
-    <div className="modal-backdrop asset-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section
-        className={`modal asset-manager${draggingFiles ? ' is-dragging' : ''}`}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="assets-title"
+    <DialogFrame
+        layout={layout}
+        backdropClassName="asset-backdrop"
+        onDismiss={onClose}
+        className={`asset-manager${draggingFiles ? ' is-dragging' : ''}`}
+        labelledBy="assets-title"
         onDragEnter={handleDragEnter}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
@@ -89,7 +91,7 @@ export function AssetManager({ open, assets, selectionMode, selectionKind, accep
       >
         <header className="asset-header">
           <div><span className="eyebrow">Projektmediathek</span><h2 id="assets-title">{selectionKind === 'icon' ? 'Symbol auswählen oder hinzufügen' : 'Medienverwaltung'}</h2></div>
-          <button className="icon-button" onClick={onClose} aria-label="Schließen"><X size={18}/></button>
+          {layout === 'dialog' && <button className="icon-button" onClick={onClose} aria-label="Schließen"><X size={18}/></button>}
         </header>
         <div className="asset-toolbar">
           <label className="search-field asset-search"><Search size={15}/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Dateien durchsuchen…"/></label>
@@ -106,9 +108,8 @@ export function AssetManager({ open, assets, selectionMode, selectionKind, accep
           </article>)}
           {filteredAssets.length === 0 && <div className="asset-empty"><Image size={28}/><h3>{selectableAssets.length ? 'Keine Ergebnisse' : selectionKind === 'background' ? 'Noch keine Karte in den Ressourcen' : 'Die Mediathek ist noch leer'}</h3><p>{selectableAssets.length ? 'Versuchen Sie es mit einem anderen Suchbegriff.' : selectionKind === 'background' ? 'Laden Sie eine Karte hoch. Sie wird in den Ressourcen gespeichert und direkt ausgewählt.' : 'Laden Sie eine Karte, Fotos oder Symbole hoch.'}</p><button className="button primary" onClick={() => inputRef.current?.click()}><Upload size={15}/>Dateien hinzufügen</button></div>}
         </div>
-        <footer className="asset-footer"><p>{selectionKind === 'icon' ? 'Symbol hochladen (PNG, WebP oder SVG) und auswählen. Es steht anschließend auch für andere Informationen bereit.' : selectionKind === 'background' ? 'Wählen Sie eine gespeicherte Karte aus oder laden Sie eine neue hoch.' : selectionMode ? 'Wählen Sie eine Datei für dieses Feld aus.' : 'Nur Dateien, die im Projekt nicht verwendet werden, können gelöscht werden.'}</p><button className="button ghost" onClick={onClose}>Fertig</button></footer>
+        <footer className="asset-footer"><p>{selectionKind === 'icon' ? 'Symbol hochladen (PNG, WebP oder SVG) und auswählen. Es steht anschließend auch für andere Informationen bereit.' : selectionKind === 'background' ? 'Wählen Sie eine gespeicherte Karte aus oder laden Sie eine neue hoch.' : selectionMode ? 'Wählen Sie eine Datei für dieses Feld aus.' : 'Nur Dateien, die im Projekt nicht verwendet werden, können gelöscht werden.'}</p>{layout === 'dialog' && <button className="button ghost" onClick={onClose}>Fertig</button>}</footer>
         {draggingFiles && <div className="asset-drop-overlay" aria-live="polite"><div><Upload size={30}/><strong>{selectionKind === 'background' ? 'Karte hier ablegen' : 'Dateien hier ablegen'}</strong><span>{selectionKind === 'background' ? 'Die Karte wird gespeichert und direkt ausgewählt' : 'Die Dateien werden den Ressourcen hinzugefügt'}</span></div></div>}
-      </section>
-    </div>
+    </DialogFrame>
   )
 }

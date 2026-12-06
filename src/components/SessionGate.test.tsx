@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSessionStore } from '../store/sessionStore'
-import { SessionGate, SessionMenu } from './SessionGate'
+import { SessionGate } from './SessionGate'
 
 const signIn = vi.fn()
 const sendPasswordReset = vi.fn()
@@ -54,18 +54,5 @@ describe('SessionGate', () => {
     useSessionStore.setState({ status: 'choosingZoo', memberships: [] })
     render(<SessionGate>{editor}</SessionGate>)
     expect(screen.getByText('Kein Zoo zugeordnet')).toBeInTheDocument()
-  })
-})
-
-describe('SessionMenu', () => {
-  it('shows the zoo and role only in the Firebase mode', () => {
-    useSessionStore.setState({ status: 'ready', zoo: { zooId: 'zoo-a', zooName: 'Zoo A', role: 'owner' }, memberships: [{ zooId: 'zoo-a', zooName: 'Zoo A', role: 'owner' }] })
-    const { rerender } = render(<SessionMenu />)
-    expect(screen.getByText('Zoo A')).toBeInTheDocument()
-    expect(screen.getByText('Inhaber')).toBeInTheDocument()
-    expect(screen.queryByText('Zoo wechseln')).toBeNull()
-    act(() => useSessionStore.setState({ mode: 'local' }))
-    rerender(<SessionMenu />)
-    expect(screen.queryByText('Zoo A')).toBeNull()
   })
 })

@@ -1,26 +1,14 @@
 import { FactIconManager } from './components/FactIconManager'
 import { ZooProfileDialog, type ZooProfileDraft } from './components/ZooProfileDialog'
-import {
-  Archive,
-  Building2,
-  CalendarDays,
-  ChevronDown,
-  Clock3,
-  Download,
-  FileUp,
-  Image as ImageIcon,
-  Languages,
-  MapPinned,
-  Redo2,
-  Save,
-  Undo2,
-  UploadCloud,
-} from 'lucide-react'
+import { ChevronDown, Clock3, Languages, Redo2, Smartphone, SquarePen, Undo2, UploadCloud } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityPanel } from './components/ActivityPanel'
+import { AppSidebar } from './components/AppSidebar'
+import { SECTION_LABELS, useTeamZoo, type AppSection } from './components/app-sections'
 import { AssetManager, type AssetView } from './components/AssetManager'
 import { ConfirmDialog } from './components/ConfirmDialog'
-import { SessionMenu } from './components/SessionGate'
+import { SettingsPage } from './components/SettingsPage'
+import { TeamDialog } from './components/TeamDialog'
 import { CategoryInspector } from './components/CategoryInspector'
 import { EventManager } from './components/EventManager'
 import { InspectorPanel } from './components/InspectorPanel'
@@ -47,14 +35,16 @@ function formatDate(value: string | null) {
 
 function App({ zooId }: { zooId: string }) {
   const editor = useEditorStore()
-  const [zoneMode, setZoneMode] = useState(false)
+  const teamZoo = useTeamZoo()
+  const [section, setSection] = useState<AppSection>('points')
+  const zoneMode = section === 'zones'
+  const mapSection = section === 'points' || section === 'zones'
+  const [publishOpen, setPublishOpen] = useState(false)
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null)
   const [addingZone, setAddingZone] = useState(false)
   useColorEditHistory(editor.beginContinuousEdit, editor.endContinuousEdit)
   const [factIconManagerOpen, setFactIconManagerOpen] = useState(false)
   const [assetManagerOpen, setAssetManagerOpen] = useState(false)
-  const [eventManagerOpen, setEventManagerOpen] = useState(false)
-  const [profileOpen, setProfileOpen] = useState(false)
   const [assetSelectionField, setAssetSelectionField] = useState<AssetSelectionField | null>(null)
   const [assetTargetFactId, setAssetTargetFactId] = useState<string | null>(null)
   const [assetTargetItemId, setAssetTargetItemId] = useState<string | null>(null)
@@ -65,8 +55,9 @@ function App({ zooId }: { zooId: string }) {
   const [toasts, setToasts] = useState<ToastData[]>([])
   const [mapFocusRequest, setMapFocusRequest] = useState<MapFocusRequest | null>(null)
   const [phonePreviewRequest, setPhonePreviewRequest] = useState(0)
+  const [phonePreviewToggle, setPhonePreviewToggle] = useState(0)
+  const [phonePreviewActive, setPhonePreviewActive] = useState(false)
   const [contentLocale, setContentLocale] = useState('de')
-  const importRef = useRef<HTMLInputElement>(null)
   const lastError = useRef<string | null>(null)
   const mapFocusRequestId = useRef(0)
   const sliderInteractionActive = useRef(false)
@@ -104,7 +95,8 @@ function App({ zooId }: { zooId: string }) {
       if (event.key === 'Escape') {
         setAddingZone(false)
         if (assetManagerOpen) { setAssetManagerOpen(false); setAssetSelectionField(null) }
-        else if (eventManagerOpen || profileOpen) return
+        else if (publishOpen) setPublishOpen(false)
+        else if (!mapSection) return
         else if (deleteDialogOpen) setDeleteDialogOpen(false)
         else if (deleteCategoryDialogOpen) setDeleteCategoryDialogOpen(false)
         else if (editor.activeTool === 'add') editor.setActiveTool('select')
@@ -114,14 +106,14 @@ function App({ zooId }: { zooId: string }) {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
         event.preventDefault()
         if (event.shiftKey) editor.redo(); else editor.undo()
-      } else if (!editable && event.key === 'Delete') {
+      } else if (!editable && mapSection && event.key === 'Delete') {
         if (editor.selectedItemId) { event.preventDefault(); setDeleteDialogOpen(true) }
         else if (editor.inspectedCategoryId && editor.inspectedCategoryId !== ALL_CATEGORIES_ID) { event.preventDefault(); setDeleteCategoryDialogOpen(true) }
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [assetManagerOpen, deleteCategoryDialogOpen, deleteDialogOpen, editor, eventManagerOpen, profileOpen])
+  }, [assetManagerOpen, deleteCategoryDialogOpen, deleteDialogOpen, editor, mapSection, publishOpen])
 
   const project = editor.project
   useEffect(() => {
@@ -292,6 +284,39 @@ function App({ zooId }: { zooId: string }) {
     toast('Ressource ausgewählt')
   }
 
+  const openSection = (next: AppSection) => {
+    setPublishOpen(false)
+    if (next === 'zones' && section !== 'zones') {
+      editor.setSelectedItemId(null)
+      editor.setInspectedCategoryId(null)
+      editor.setActiveTool('select')
+    }
+    if (next !== 'zones') setAddingZone(false)
+    setSection(next)
+  }
+
+  const uploadAssets = (files: File[]) => {
+    if (assetManagerOpen && assetSelectionField === 'backgroundAssetId') {
+      const file = files[0]
+      if (!file) return
+      void editor.setBackgroundFile(file).then(() => {
+        setAssetManagerOpen(false)
+        setAssetSelectionField(null)
+        toast('Karte wurde in den Ressourcen gespeichert und ausgewählt')
+      }).catch((error) => toast(error instanceof Error ? error.message : 'Fehler beim Hochladen der Karte', 'error'))
+      return
+    }
+    const iconField = assetManagerOpen && (assetSelectionField === 'iconAssetId' || assetSelectionField === 'categoryIconAssetId' || assetSelectionField === 'factIconAssetId')
+    void Promise.all(files.map((file) => editor.uploadAsset(file, iconField ? 'icon' : 'image'))).then(() => toast('Ressourcen hochgeladen')).catch((error) => toast(error instanceof Error ? error.message : 'Fehler beim Hochladen', 'error'))
+  }
+
+  const deleteAsset = (id: string) => void editor.deleteAsset(id).then(() => toast('Ressource gelöscht')).catch((error) => toast(error instanceof Error ? error.message : 'Fehler beim Löschen', 'error'))
+
+  const publish = async () => {
+    setPublishOpen(false)
+    try { const version = await editor.publish(); toast(`Version ${version} wurde veröffentlicht`) } catch (error) { toast(error instanceof Error ? error.message : 'Veröffentlichungsfehler', 'error') }
+  }
+
   if (editor.loading) return <div className="loading-screen"><div className="loading-box"><div className="loading-logo"><img src="/zooweb/icons/paw.png" alt=""/></div><strong>ZooWeb Map Admin</strong><span>Lokales Projekt wird geladen …</span></div></div>
   if (!project) return <div className="loading-screen"><div className="loading-box"><strong>Projekt konnte nicht geöffnet werden</strong><span>{editor.error ?? 'Bitte laden Sie die Anwendung neu'}</span></div></div>
 
@@ -312,10 +337,19 @@ function App({ zooId }: { zooId: string }) {
     toast('Zooprofil gespeichert')
   }
   const saveLabel = editor.saveStatus === 'saved' ? 'Gespeichert' : editor.saveStatus === 'saving' ? 'Wird gespeichert …' : 'Ungespeicherte Änderungen'
+  const sectionDetail: Record<AppSection, string> = {
+    points: `${project.items.length} Punkte · ${project.categories.length} Kategorien`,
+    zones: `${zones.labels.length} Zonen`,
+    events: `${project.events.length} ${project.events.length === 1 ? 'Termin' : 'Termine'}`,
+    assets: `${assetViews.length} ${assetViews.length === 1 ? 'Datei' : 'Dateien'}`,
+    profile: 'Angaben für die Besucherkarte',
+    team: teamZoo?.zooName ?? '',
+    settings: 'Karte, Darstellung und Daten',
+  }
 
   return (
     <div
-      className="app-shell"
+      className="app-frame"
       onPointerDownCapture={(event) => beginSliderInteraction(event.target)}
       onPointerUpCapture={endSliderInteraction}
       onPointerCancelCapture={endSliderInteraction}
@@ -329,37 +363,45 @@ function App({ zooId }: { zooId: string }) {
         if (event.target instanceof HTMLInputElement && event.target.type === 'range') endSliderInteraction()
       }}
     >
-      <header className="topbar">
-        <div className="brand"><span className="brand-mark"><img src="/zooweb/icons/paw.png" alt=""/></span><div className="brand-copy"><span>ZooWeb · Karteneditor</span><strong>{projectProfile(project).name}</strong></div></div>
-        <div className={`save-state ${editor.saveStatus}`}><i/><span>{saveLabel}</span></div>
-        <div className="topbar-tools">
-          <label className="topbar-language" title="Sprache der bearbeiteten Inhalte">
-            <Languages size={15} />
-            <select value={contentLocale} onChange={(event) => setContentLocale(event.target.value)} aria-label="Inhaltssprache">
-              {project.enabledLocales.map((locale) => <option key={locale} value={locale}>{locale.toUpperCase()} · {localeName(locale)}{locale !== project.defaultLocale ? ` · ${translationCompletion(locale, project.defaultLocale, project.categories, project.items, project.events)}%` : ''}</option>)}
-            </select>
-          </label>
-          <button className="icon-button" disabled={!editor.canUndo} onClick={editor.undo} title="Rückgängig (Strg+Z)"><Undo2 size={17}/></button>
-          <button className="icon-button" disabled={!editor.canRedo} onClick={editor.redo} title="Wiederholen (Strg+Umschalt+Z)"><Redo2 size={17}/></button>
-          <span className="topbar-divider"/>
-          <button className="button topbar-plain" aria-label="Importieren" title="Importieren" onClick={() => importRef.current?.click()}><FileUp size={15}/><span className="optional-label">Importieren</span></button>
-          <input ref={importRef} hidden type="file" accept="application/json,.json" onChange={async (event) => { const file = event.target.files?.[0]; if (!file) return; try { await editor.importProjectFile(file); toast('Projekt importiert') } catch (error) { toast(error instanceof Error ? error.message : 'Importfehler', 'error') } event.target.value = '' }}/>
-          <button className="button topbar-plain" aria-label="Exportieren" title="Exportieren" onClick={async () => { try { await editor.exportProject() } catch (error) { toast(error instanceof Error ? error.message : 'Exportfehler', 'error') } }}><Download size={15}/><span className="optional-label">Exportieren</span></button>
-          {import.meta.env.DEV && <button className="button topbar-plain" aria-label="Als Startvorlage speichern" title="Aktuelle Karte samt Ressourcen als Startvorlage (public/startup-template.json) speichern" onClick={async () => { try { await editor.saveStartupTemplate(); toast('Startvorlage gespeichert') } catch (error) { toast(error instanceof Error ? error.message : 'Fehler beim Speichern der Startvorlage', 'error') } }}><Save size={15}/><span className="optional-label">Als Startvorlage</span></button>}
-          <button className="button topbar-plain" aria-label="Karte" title="Karte" onClick={() => { setAssetSelectionField('backgroundAssetId'); setAssetManagerOpen(true) }}><ImageIcon size={15}/><span className="optional-label">Karte</span></button>
-          <button className="button topbar-plain" aria-label="Veranstaltungen" title="Veranstaltungen" onClick={() => setEventManagerOpen(true)}><CalendarDays size={15}/><span className="optional-label">Veranstaltungen</span>{project.events.length > 0 && <em className="topbar-count">{project.events.length}</em>}</button>
-          <button className="button topbar-plain" aria-label="Zooprofil" title="Zooprofil" onClick={() => setProfileOpen(true)}><Building2 size={15}/><span className="optional-label">Zooprofil</span></button>
-          <button className="button topbar-plain" aria-label="Ressourcen" title="Ressourcen" onClick={() => { setAssetSelectionField(null); setAssetManagerOpen(true) }}><Archive size={15}/><span className="optional-label">Ressourcen</span></button>
+      <AppSidebar
+        section={section}
+        onSection={openSection}
+        localZooName={profile.name}
+        counts={{ points: project.items.length, zones: zones.labels.length, events: project.events.length }}
+      />
+      <div className="app-main">
+      <header className="app-topbar">
+        <div className="app-topbar__title"><h1>{SECTION_LABELS[section]}</h1><span>{sectionDetail[section]}</span></div>
+        <label className="topbar-language" title="Sprache der bearbeiteten Inhalte">
+          <Languages size={15} />
+          <select value={contentLocale} onChange={(event) => setContentLocale(event.target.value)} aria-label="Inhaltssprache">
+            {project.enabledLocales.map((locale) => <option key={locale} value={locale}>{locale.toUpperCase()} · {localeName(locale)}{locale !== project.defaultLocale ? ` · ${translationCompletion(locale, project.defaultLocale, project.categories, project.items, project.events)}%` : ''}</option>)}
+          </select>
+        </label>
+        <div className="app-topbar__history">
+          <button className="icon-button" disabled={!editor.canUndo} onClick={editor.undo} title="Rückgängig (Strg+Z)" aria-label="Rückgängig"><Undo2 size={17}/></button>
+          <button className="icon-button" disabled={!editor.canRedo} onClick={editor.redo} title="Wiederholen (Strg+Umschalt+Z)" aria-label="Wiederholen"><Redo2 size={17}/></button>
+          <button className="icon-button" onClick={() => setActivityOpen((open) => !open)} title={`Verlauf (${editor.journal.length})`} aria-label="Verlauf" aria-pressed={activityOpen}><Clock3 size={17}/></button>
         </div>
-        <div className="topbar-actions"><SessionMenu /><button className="button publish" onClick={async () => { try { const version = await editor.publish(); toast(`Version ${version} wurde veröffentlicht`) } catch (error) { toast(error instanceof Error ? error.message : 'Veröffentlichungsfehler', 'error') } }}><UploadCloud size={16}/>Veröffentlichen<ChevronDown size={12}/></button></div>
+        <div className={`save-state ${editor.saveStatus}`}><i/><span>{saveLabel}</span></div>
+        {mapSection && <button className="button compact-tool" aria-pressed={phonePreviewActive} onClick={() => setPhonePreviewToggle((request) => request + 1)} title={phonePreviewActive ? 'Zurück zum Karteneditor' : 'Karte so zeigen, wie Besucher sie auf dem Handy sehen'}>{phonePreviewActive ? <><SquarePen size={15}/>Editor</> : <><Smartphone size={15}/>Vorschau</>}</button>}
+        <button className="button publish" aria-expanded={publishOpen} aria-haspopup="dialog" onClick={() => setPublishOpen((open) => !open)}><UploadCloud size={16}/>Veröffentlichen<ChevronDown size={12}/></button>
+        {publishOpen && <>
+          <div className="publish-scrim" onMouseDown={() => setPublishOpen(false)}/>
+          <div className="publish-popover" role="dialog" aria-label="Veröffentlichung">
+            <div className="publish-popover__live">
+              <div><span className="eyebrow">Live für Besucher</span><strong>{editor.publishedVersion ? `Version ${editor.publishedVersion}` : 'Noch nicht veröffentlicht'}</strong>{editor.lastPublishedAt && <small>seit {formatDate(editor.lastPublishedAt)}</small>}</div>
+              <span className={`publish-popover__badge${editor.publishedVersion ? '' : ' is-offline'}`}>{editor.publishedVersion ? 'Online' : 'Offline'}</span>
+            </div>
+            <p>Änderungen am Entwurf sehen Besucher erst nach dem Veröffentlichen.</p>
+            <button className="button primary" onClick={publish}>Version {editor.publishedVersion + 1} veröffentlichen</button>
+          </div>
+        </>}
       </header>
 
-      <main className="main-grid">
+      <div className="app-content">
+      <main className="main-grid" hidden={!mapSection}>
         <div className="content-sidebar">
-        <nav className="content-tabs" aria-label="Kartenebenen">
-          <button className={!zoneMode ? 'is-active' : ''} onClick={() => { setZoneMode(false); setAddingZone(false) }}>Kartenpunkte</button>
-          <button className={zoneMode ? 'is-active' : ''} onClick={() => { setZoneMode(true); editor.setSelectedItemId(null); editor.setInspectedCategoryId(null); editor.setActiveTool('select') }}>Zonen <span>{zones.labels.length}</span></button>
-        </nav>
         {zoneMode ? <ZoneSidebar locale={contentLocale} defaultLocale={project.defaultLocale} maxZoomScale={project.mapSettings.maxZoomScale} settings={zones} selectedId={selectedZoneId} onSelect={selectZone} onAdd={() => setAddingZone(!addingZone)} adding={addingZone} onChange={settings => editor.updateMapSettings({ zones: settings })} fontUrls={editor.assetUrls} fontNames={fontNames} onFontUpload={uploadFont}/> : <LeftSidebar
           categories={localizedCategories}
           items={localizedItems}
@@ -408,6 +450,8 @@ function App({ zooId }: { zooId: string }) {
             addMode={zoneMode ? addingZone : editor.activeTool === 'add'}
             focusRequest={mapFocusRequest}
             phonePreviewRequest={phonePreviewRequest}
+            phonePreviewToggleRequest={phonePreviewToggle}
+            onPhonePreviewChange={setPhonePreviewActive}
             getItemIconUrl={(item, category) => {
               const assetId = itemIconAssetId(item, category)
               return assetId ? editor.assetUrls[assetId] : null
@@ -487,64 +531,9 @@ function App({ zooId }: { zooId: string }) {
             onDeselect={() => {}}
           />}
       </main>
-
-      <footer className="statusbar">
-        <span><MapPinned size={12}/> {project.items.length} Punkte · {project.categories.length} Kategorien</span>
-        <span>Karte: {project.backgroundWidth ?? '—'} × {project.backgroundHeight ?? '—'}</span>
-        <span className="status-spacer"/>
-        <button onClick={() => setActivityOpen((open) => !open)}><Clock3 size={12}/> Verlauf ({editor.journal.length})</button>
-        <span>Veröffentlichung: v{editor.publishedVersion} · {formatDate(editor.lastPublishedAt)}</span>
-        <span className="online"><i/> Lokale Datenbank</span>
-      </footer>
-
-      {factIconManagerOpen && <FactIconManager icons={project.mapSettings.factIcons ?? []} assetUrls={editor.assetUrls}
-        onClose={() => setFactIconManagerOpen(false)}
-        onDelete={editor.removeFactIcon}
-        onRename={(id, label) => editor.updateMapSettings({ factIcons: (project.mapSettings.factIcons ?? []).map(icon => icon.id === id ? { ...icon, label } : icon) })}
-        onAdd={async (file, label) => {
-          const projectId = project.id
-          const asset = await editor.uploadAsset(file, 'icon')
-          const current = useEditorStore.getState().project
-          if (!current || current.id !== projectId) throw new Error('Das Projekt wurde inzwischen gewechselt.')
-          editor.updateMapSettings({ factIcons: [...(current.mapSettings.factIcons ?? []), { id: asset.id, label }] })
-        }} />}
-      {profileOpen && <ZooProfileDialog
-        profile={profile}
-        localized={localizeProfile(profile, contentLocale, project.defaultLocale)}
-        contentLocale={contentLocale}
-        defaultLocale={project.defaultLocale}
-        items={localizedItems}
-        logoUrl={profile.logoAssetId ? editor.assetUrls[profile.logoAssetId] ?? null : null}
-        onSave={saveProfile}
-        onChooseLogo={() => { setAssetSelectionField('profileLogoAssetId'); setAssetManagerOpen(true) }}
-        onRemoveLogo={() => editor.updateProfile({ logoAssetId: null })}
-        onClose={() => setProfileOpen(false)}
-      />}
-      <AssetManager
-        open={assetManagerOpen}
-        assets={assetViews}
-        selectionMode={Boolean(assetSelectionField)}
-        selectionKind={assetSelectionField === 'backgroundAssetId' ? 'background' : assetSelectionField === 'factIconAssetId' ? 'icon' : undefined}
-        accept={assetSelectionField === 'iconAssetId' || assetSelectionField === 'categoryIconAssetId' || assetSelectionField === 'factIconAssetId' ? 'image/png,image/webp,image/svg+xml' : undefined}
-        onUpload={(files) => {
-          if (assetSelectionField === 'backgroundAssetId') {
-            const file = files[0]
-            if (!file) return
-            void editor.setBackgroundFile(file).then(() => {
-              setAssetManagerOpen(false)
-              setAssetSelectionField(null)
-              toast('Karte wurde in den Ressourcen gespeichert und ausgewählt')
-            }).catch((error) => toast(error instanceof Error ? error.message : 'Fehler beim Hochladen der Karte', 'error'))
-            return
-          }
-          void Promise.all(files.map((file) => editor.uploadAsset(file, assetSelectionField === 'iconAssetId' || assetSelectionField === 'categoryIconAssetId' || assetSelectionField === 'factIconAssetId' ? 'icon' : 'image'))).then(() => toast('Ressourcen hochgeladen')).catch((error) => toast(error instanceof Error ? error.message : 'Fehler beim Hochladen', 'error'))
-        }}
-        onDelete={(id) => void editor.deleteAsset(id).then(() => toast('Ressource gelöscht')).catch((error) => toast(error instanceof Error ? error.message : 'Fehler beim Löschen', 'error'))}
-        onSelect={selectAsset}
-        onClose={() => { setAssetManagerOpen(false); setAssetSelectionField(null) }}
-      />
-      <EventManager
-        open={eventManagerOpen}
+      {section === 'events' && <EventManager
+        layout="page"
+        open
         contentLocale={contentLocale}
         defaultLocale={project.defaultLocale}
         enabledLocales={project.enabledLocales}
@@ -569,11 +558,71 @@ function App({ zooId }: { zooId: string }) {
           toast(`${ids.length} vergangene Veranstaltungen gelöscht`, 'info')
         }}
         onPreview={(event) => {
+          openSection('points')
           if (event.relatedItemId) focusItemOnMap(event.relatedItemId)
-          setEventManagerOpen(false)
           setPhonePreviewRequest((request) => request + 1)
         }}
-        onClose={() => setEventManagerOpen(false)}
+        onClose={() => openSection('points')}
+      />}
+      {section === 'assets' && <AssetManager
+        layout="page"
+        open
+        assets={assetViews}
+        onUpload={uploadAssets}
+        onDelete={deleteAsset}
+        onSelect={() => {}}
+        onClose={() => openSection('points')}
+      />}
+      {section === 'profile' && <ZooProfileDialog
+        key={contentLocale}
+        layout="page"
+        profile={profile}
+        localized={localizeProfile(profile, contentLocale, project.defaultLocale)}
+        contentLocale={contentLocale}
+        defaultLocale={project.defaultLocale}
+        items={localizedItems}
+        logoUrl={profile.logoAssetId ? editor.assetUrls[profile.logoAssetId] ?? null : null}
+        onSave={saveProfile}
+        onChooseLogo={() => { setAssetSelectionField('profileLogoAssetId'); setAssetManagerOpen(true) }}
+        onRemoveLogo={() => editor.updateProfile({ logoAssetId: null })}
+        onClose={() => openSection('points')}
+      />}
+      {section === 'team' && teamZoo && <TeamDialog layout="page" zoo={teamZoo} onClose={() => openSection('points')}/>}
+      {section === 'settings' && <SettingsPage
+        mapUrl={backgroundUrl}
+        mapName={editor.assets.find((asset) => asset.id === project.backgroundAssetId)?.name ?? null}
+        mapWidth={project.backgroundWidth ?? null}
+        mapHeight={project.backgroundHeight ?? null}
+        onChangeMap={() => { setAssetSelectionField('backgroundAssetId'); setAssetManagerOpen(true) }}
+        onOpenMap={() => openSection('points')}
+        onExport={async () => { try { await editor.exportProject() } catch (error) { toast(error instanceof Error ? error.message : 'Exportfehler', 'error') } }}
+        onImport={async (file) => { try { await editor.importProjectFile(file); toast('Projekt importiert') } catch (error) { toast(error instanceof Error ? error.message : 'Importfehler', 'error') } }}
+        onSaveStartupTemplate={import.meta.env.DEV ? async () => { try { await editor.saveStartupTemplate(); toast('Startvorlage gespeichert') } catch (error) { toast(error instanceof Error ? error.message : 'Fehler beim Speichern der Startvorlage', 'error') } } : undefined}
+      />}
+      </div>
+      </div>
+
+      {factIconManagerOpen && <FactIconManager icons={project.mapSettings.factIcons ?? []} assetUrls={editor.assetUrls}
+        onClose={() => setFactIconManagerOpen(false)}
+        onDelete={editor.removeFactIcon}
+        onRename={(id, label) => editor.updateMapSettings({ factIcons: (project.mapSettings.factIcons ?? []).map(icon => icon.id === id ? { ...icon, label } : icon) })}
+        onAdd={async (file, label) => {
+          const projectId = project.id
+          const asset = await editor.uploadAsset(file, 'icon')
+          const current = useEditorStore.getState().project
+          if (!current || current.id !== projectId) throw new Error('Das Projekt wurde inzwischen gewechselt.')
+          editor.updateMapSettings({ factIcons: [...(current.mapSettings.factIcons ?? []), { id: asset.id, label }] })
+        }} />}
+      <AssetManager
+        open={assetManagerOpen}
+        assets={assetViews}
+        selectionMode={Boolean(assetSelectionField)}
+        selectionKind={assetSelectionField === 'backgroundAssetId' ? 'background' : assetSelectionField === 'factIconAssetId' ? 'icon' : undefined}
+        accept={assetSelectionField === 'iconAssetId' || assetSelectionField === 'categoryIconAssetId' || assetSelectionField === 'factIconAssetId' ? 'image/png,image/webp,image/svg+xml' : undefined}
+        onUpload={uploadAssets}
+        onDelete={deleteAsset}
+        onSelect={selectAsset}
+        onClose={() => { setAssetManagerOpen(false); setAssetSelectionField(null) }}
       />
       <ConfirmDialog open={deleteDialogOpen} title={`„${selectedItem?.title ?? 'Punkt'}“ löschen?`} description="Der Punkt wird aus dem Entwurf gelöscht. Die Aktion kann mit Strg+Z rückgängig gemacht werden." onConfirm={() => { editor.deleteSelected(); toast('Punkt gelöscht', 'info') }} onClose={() => setDeleteDialogOpen(false)}/>
       <ConfirmDialog open={deleteCategoryDialogOpen} title={`„${selectedCategory?.name ?? 'Kategorie'}“ löschen?`} description="Die Kategorie und alle zugehörigen Punkte werden aus dem Entwurf gelöscht. Die Aktion kann mit Strg+Z rückgängig gemacht werden." onConfirm={() => { editor.deleteSelectedCategory(); toast('Kategorie gelöscht', 'info') }} onClose={() => setDeleteCategoryDialogOpen(false)}/>

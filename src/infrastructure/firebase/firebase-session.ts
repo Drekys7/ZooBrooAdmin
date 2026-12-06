@@ -69,8 +69,14 @@ class FirebaseAuthService implements AuthService {
     // onIdTokenChanged also fires when custom claims (platformAdmin) change after a token refresh.
     return onIdTokenChanged(this.auth, async (user) => {
       if (!user) return listener(null);
-      const token = await user.getIdTokenResult();
-      listener({ uid: user.uid, email: user.email, platformAdmin: token.claims.platformAdmin === true });
+      try {
+        const token = await user.getIdTokenResult();
+        listener({ uid: user.uid, email: user.email, platformAdmin: token.claims.platformAdmin === true });
+      } catch {
+        // A stored session whose account was deleted or whose refresh token expired: back to the sign-in form.
+        listener(null);
+        await signOut(this.auth).catch(() => undefined);
+      }
     });
   }
 

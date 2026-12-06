@@ -2,6 +2,7 @@ import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, Clock3, Copy, L
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { eventLifecycleStatus, eventOccursOnDate, hasTranslationValue, localeName, nextEventOccurrence, type EventFrequency, type EventLifecycleStatus, type MapEvent, type MapItem, type Weekday } from '../domain'
 import { ConfirmDialog } from './ConfirmDialog'
+import type { FrameLayout } from './DialogFrame'
 
 export type EventInput = Omit<MapEvent, 'id' | 'createdAt' | 'updatedAt'>
 
@@ -20,6 +21,8 @@ interface EventManagerProps {
   defaultLocale?: string
   enabledLocales?: readonly string[]
   onContentLocaleChange?: (locale: string) => void
+  /** Page: a section of the admin without backdrop, close button and Escape. */
+  layout?: FrameLayout
 }
 
 const filterLabels: Record<EventLifecycleStatus, string> = {
@@ -156,7 +159,8 @@ function calendarDays(month: string): Array<string | null> {
   ]
 }
 
-export function EventManager({ open, events, items, onCreate, onUpdate, onDelete, onDeletePast, onPreview, onClose, now, contentLocale = 'de', defaultLocale = 'de', enabledLocales = ['de'], onContentLocaleChange }: EventManagerProps) {
+export function EventManager({ open, events, items, onCreate, onUpdate, onDelete, onDeletePast, onPreview, onClose, now, contentLocale = 'de', defaultLocale = 'de', enabledLocales = ['de'], onContentLocaleChange, layout = 'dialog' }: EventManagerProps) {
+  const page = layout === 'page'
   const clock = useMemo(() => now ?? new Date(), [now, open])
   const sortedEvents = useMemo(() => [...events].sort((a, b) => {
     const leftOccurrence = nextEventOccurrence(a, clock)
@@ -210,7 +214,7 @@ export function EventManager({ open, events, items, onCreate, onUpdate, onDelete
   }, [draftDirty, onClose])
 
   useEffect(() => {
-    if (!open) return
+    if (!open || page) return
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || deleteRequest || closeWarningOpen) return
       event.preventDefault()
@@ -218,7 +222,7 @@ export function EventManager({ open, events, items, onCreate, onUpdate, onDelete
     }
     window.addEventListener('keydown', handleEscape)
     return () => window.removeEventListener('keydown', handleEscape)
-  }, [closeWarningOpen, deleteRequest, open, requestClose])
+  }, [closeWarningOpen, deleteRequest, open, page, requestClose])
 
   if (!open) return null
 
@@ -381,8 +385,8 @@ export function EventManager({ open, events, items, onCreate, onUpdate, onDelete
   const missingEventField = (key: typeof eventTranslationKeys[number]) => Boolean(selectedEvent && contentLocale !== defaultLocale && !hasTranslationValue(eventTranslation, key))
 
   return (
-    <div className="modal-backdrop event-manager-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && requestClose()}>
-      <section className="modal event-manager" role="dialog" aria-modal="true" aria-labelledby="events-title">
+    <div className={page ? 'page-frame' : 'modal-backdrop event-manager-backdrop'} role={page ? undefined : 'presentation'} onMouseDown={page ? undefined : (event) => event.target === event.currentTarget && requestClose()}>
+      <section className={`modal event-manager${page ? ' is-page' : ''}`} role={page ? undefined : 'dialog'} aria-modal={page ? undefined : true} aria-labelledby="events-title">
         <header className="event-manager-header">
           <div className="event-manager-heading"><span className="event-manager-icon"><CalendarDays size={22} /></span><div><span className="eyebrow">Zoo-Programm</span><h2 id="events-title">Veranstaltungen</h2><p>Fütterungen, Führungen und weitere Termine planen.</p></div></div>
           <div className="event-manager-header-actions">
@@ -391,7 +395,7 @@ export function EventManager({ open, events, items, onCreate, onUpdate, onDelete
                 {enabledLocales.map((locale) => <option key={locale} value={locale}>{locale.toUpperCase()} · {localeName(locale)}</option>)}
               </select>
             </label>
-            <button className="icon-button" onClick={requestClose} aria-label="Schließen"><X size={18} /></button>
+            {!page && <button className="icon-button" onClick={requestClose} aria-label="Schließen"><X size={18} /></button>}
           </div>
         </header>
 

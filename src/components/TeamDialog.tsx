@@ -3,12 +3,13 @@ import { Trash2, UserPlus, Users, X } from 'lucide-react'
 import { canInviteRole, INVITE_VALID_DAYS, inviteLink, ROLE_LABELS, ZooRoleSchema, type PendingInvite, type ZooMember, type ZooMembership, type ZooRole } from '../application'
 import { useSessionStore } from '../store/sessionStore'
 import { CopyLink } from './CopyLink'
+import { DialogFrame, type FrameLayout } from './DialogFrame'
 import './session.css'
 
 const formatDate = (value: string) => new Date(value).toLocaleDateString('de-DE', { day: '2-digit', month: 'short', year: 'numeric' })
 
 /** Members and invitations of the open zoo (owners, admins and platform administrators). */
-export function TeamDialog({ zoo, onClose }: { zoo: ZooMembership; onClose: () => void }) {
+export function TeamDialog({ zoo, onClose, layout = 'dialog' }: { zoo: ZooMembership; onClose: () => void; layout?: FrameLayout }) {
   const zooAdmin = useSessionStore((state) => state.zooAdmin)
   const user = useSessionStore((state) => state.user)
   const inviter = zoo.viaPlatform || user?.platformAdmin ? 'platformAdmin' : zoo.role
@@ -55,9 +56,8 @@ export function TeamDialog({ zoo, onClose }: { zoo: ZooMembership; onClose: () =
   }
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section className="modal team-dialog" role="dialog" aria-modal="true" aria-labelledby="team-title">
-        <button className="icon-button modal-close" onClick={onClose} aria-label="Schließen"><X size={17} /></button>
+    <DialogFrame layout={layout} className="team-dialog" labelledBy="team-title" onDismiss={onClose}>
+        {layout === 'dialog' && <button className="icon-button modal-close" onClick={onClose} aria-label="Schließen"><X size={17} /></button>}
         <h2 id="team-title"><Users size={19} />Team · {zoo.zooName}</h2>
 
         <h3>Mitglieder</h3>
@@ -89,7 +89,6 @@ export function TeamDialog({ zoo, onClose }: { zoo: ZooMembership; onClose: () =
         </form>
         {error && <p className="session-message error" role="alert">{error}</p>}
         {link && <CopyLink link={link} hint={`Senden Sie diesen Link an die eingeladene Person. Er ist ${INVITE_VALID_DAYS} Tage gültig und kann nur einmal verwendet werden.`} />}
-      </section>
-    </div>
+    </DialogFrame>
   )
 }

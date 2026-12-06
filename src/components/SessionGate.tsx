@@ -1,8 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
-import { Building2, ChevronRight, KeyRound, LogOut, Plus, Users } from 'lucide-react'
+import { Building2, ChevronRight, KeyRound, LogOut, Plus } from 'lucide-react'
 import {
-  canManageTeam,
   inviteLink,
   INVITE_VALID_DAYS,
   membershipLabel,
@@ -13,7 +11,6 @@ import {
 } from '../application'
 import { useSessionStore } from '../store/sessionStore'
 import { CopyLink } from './CopyLink'
-import { TeamDialog } from './TeamDialog'
 import './session.css'
 
 const errorText = (reason: unknown, fallback: string) => (reason instanceof Error ? reason.message : fallback)
@@ -282,28 +279,5 @@ export function SessionGate({ children }: { children: (zoo: ZooMembership) => Re
   }
   return (
     <div className="loading-screen"><div className="loading-box"><div className="loading-logo"><img src="/zooweb/icons/paw.png" alt="" /></div><strong>ZooBroo · Karteneditor</strong><span>{status === 'loadingZoos' ? 'Zoos werden geladen …' : 'Anmeldung wird geprüft …'}</span></div></div>
-  )
-}
-
-/** Zoo, role, team and sign-out in the top bar. Renders nothing in the local mode. */
-export function SessionMenu() {
-  const mode = useSessionStore((state) => state.mode)
-  const zoo = useSessionStore((state) => state.zoo)
-  const user = useSessionStore((state) => state.user)
-  const memberships = useSessionStore((state) => state.memberships)
-  const switchZoo = useSessionStore((state) => state.switchZoo)
-  const signOut = useSessionStore((state) => state.signOut)
-  const [teamOpen, setTeamOpen] = useState(false)
-  if (mode !== 'firebase' || !zoo) return null
-  const canTeam = user?.platformAdmin || (!zoo.viaPlatform && canManageTeam(zoo.role))
-  return (
-    <div className="session-menu" title={user?.email ?? undefined}>
-      <span className="session-menu-zoo"><strong>{zoo.zooName}</strong><small>{membershipLabel(zoo)}</small></span>
-      {canTeam && <button className="button topbar-plain" onClick={() => setTeamOpen(true)} title="Mitglieder und Einladungen"><Users size={15} /><span className="optional-label">Team</span></button>}
-      {(memberships.length > 1 || user?.platformAdmin) && <button className="button topbar-plain" onClick={switchZoo} title="Anderen Zoo öffnen"><Building2 size={15} /><span className="optional-label">Zoo wechseln</span></button>}
-      <button className="icon-button" onClick={() => void signOut()} title="Abmelden" aria-label="Abmelden"><LogOut size={17} /></button>
-      {/* The top bar creates its own containing block; the dialog must cover the whole window. */}
-      {teamOpen && createPortal(<TeamDialog zoo={zoo} onClose={() => setTeamOpen(false)} />, document.body)}
-    </div>
   )
 }

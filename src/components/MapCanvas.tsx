@@ -76,7 +76,11 @@ export interface MapCanvasProps {
   addMode?: boolean;
   disabled?: boolean;
   focusRequest?: MapFocusRequest | null;
+  /** Opens the phone preview with the visitor events panel (event preview). */
   phonePreviewRequest?: number;
+  /** Each increment switches between editor and phone preview, like the toggle on the map. */
+  phonePreviewToggleRequest?: number;
+  onPhonePreviewChange?: (active: boolean) => void;
   className?: string;
   ariaLabel?: string;
   getItemIconUrl?: (item: MapItem, category: MapCategory | undefined) => string | null | undefined;
@@ -670,6 +674,8 @@ export function MapCanvas({
   disabled = false,
   focusRequest = null,
   phonePreviewRequest = 0,
+  phonePreviewToggleRequest = 0,
+  onPhonePreviewChange,
   className,
   ariaLabel = 'Interaktive Zoo-Karte',
   getItemIconUrl,
@@ -764,6 +770,16 @@ export function MapCanvas({
     setClientEventsOpen(true);
     setEventClock(new Date());
   }, [phonePreviewRequest]);
+  const togglePhonePreview = () => {
+    settingsPreviewRef.current = null;
+    navigationPreviewOriginRef.current = null;
+    captureViewportTransition();
+    setPhonePreview((active) => !active);
+  };
+  useEffect(() => {
+    if (phonePreviewToggleRequest > 0) togglePhonePreview();
+  }, [phonePreviewToggleRequest]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { onPhonePreviewChange?.(phonePreview); }, [onPhonePreviewChange, phonePreview]);
   const draggingItemRef = useRef<string | null>(null);
   const callbacksRef = useRef({ onSelect, onAdd, onMove, onDragPreview, onAddGroupMember });
   const stateRef = useRef({
@@ -1632,12 +1648,7 @@ export function MapCanvas({
         aria-label={phonePreview ? 'Desktopansicht anzeigen' : 'Handy-Vorschau anzeigen'}
         title={phonePreview ? 'Zurück zum Karteneditor' : 'Handy-Vorschau anzeigen'}
         aria-pressed={phonePreview}
-        onClick={() => {
-          settingsPreviewRef.current = null;
-          navigationPreviewOriginRef.current = null;
-          captureViewportTransition();
-          setPhonePreview((active) => !active);
-        }}
+        onClick={togglePhonePreview}
       >
         {phonePreview ? (
           <SquarePen size={19} strokeWidth={1.8} aria-hidden="true" />
