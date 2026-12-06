@@ -30,6 +30,9 @@ interface CategoryInspectorProps {
   onDeselect: () => void
   contentLocale?: string
   defaultLocale?: string
+  /** Number of points in the category (or in all categories) for "Alle N Punkte auswählen". */
+  itemCount?: number
+  onSelectItems?: () => void
 }
 
 const styleLabels: Record<MarkerStyle, string> = {
@@ -216,6 +219,8 @@ export function CategoryInspector({
   onDeselect,
   contentLocale = 'de',
   defaultLocale = 'de',
+  itemCount = 0,
+  onSelectItems,
 }: CategoryInspectorProps) {
   const selectedCategories = editAll ? categories : category ? [category] : []
   const commonName = selectedCategories.every((entry) => entry.name === selectedCategories[0]?.name) ? selectedCategories[0]?.name ?? '' : ''
@@ -419,7 +424,10 @@ export function CategoryInspector({
           </div>
         </section>
       </div>
-      {!editAll && <div className="inspector-actions category-inspector-actions"><button className="button danger-ghost" onClick={onDelete}><Trash2 size={15}/>Kategorie löschen</button></div>}
+      {(onSelectItems || !editAll) && <div className="inspector-actions category-inspector-actions">
+        {onSelectItems && itemCount > 0 && <button className="button ghost" onClick={onSelectItems} title="Punkte gemeinsam bearbeiten, z. B. Sichtbarkeit oder Markierungsstil">{itemCount === 1 ? '1 Punkt auswählen' : `Alle ${itemCount} Punkte auswählen`}</button>}
+        {!editAll && <button className="button danger-ghost" onClick={onDelete}><Trash2 size={15}/>Kategorie löschen</button>}
+      </div>}
     </aside>
   )
 }

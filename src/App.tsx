@@ -9,6 +9,7 @@ import { AssetManager, type AssetView } from './components/AssetManager'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { SettingsPage } from './components/SettingsPage'
 import { TeamDialog } from './components/TeamDialog'
+import { BulkItemInspector } from './components/BulkItemInspector'
 import { CategoryInspector } from './components/CategoryInspector'
 import { EventManager } from './components/EventManager'
 import { InspectorPanel } from './components/InspectorPanel'
@@ -107,7 +108,7 @@ function App({ zooId }: { zooId: string }) {
         event.preventDefault()
         if (event.shiftKey) editor.redo(); else editor.undo()
       } else if (!editable && mapSection && event.key === 'Delete') {
-        if (editor.selectedItemId) { event.preventDefault(); setDeleteDialogOpen(true) }
+        if (editor.selectedItemIds.length) { event.preventDefault(); setDeleteDialogOpen(true) }
         else if (editor.inspectedCategoryId && editor.inspectedCategoryId !== ALL_CATEGORIES_ID) { event.preventDefault(); setDeleteCategoryDialogOpen(true) }
       }
     }
@@ -136,6 +137,10 @@ function App({ zooId }: { zooId: string }) {
     const item = localizedItems.find((entry) => entry.id === editor.selectedItemId) ?? null
     return item && editor.dragPreview?.itemId === item.id ? { ...item, position: editor.dragPreview.position } : item
   }, [editor.dragPreview, editor.selectedItemId, localizedItems])
+  const selectedItems = useMemo(() => {
+    const ids = new Set(editor.selectedItemIds)
+    return localizedItems.filter((item) => ids.has(item.id))
+  }, [editor.selectedItemIds, localizedItems])
   const editAllCategories = editor.inspectedCategoryId === ALL_CATEGORIES_ID
   const selectedCategory = useMemo(
     () => localizedCategories.find((entry) => entry.id === editor.inspectedCategoryId) ?? null,
@@ -406,6 +411,7 @@ function App({ zooId }: { zooId: string }) {
           categories={localizedCategories}
           items={localizedItems}
           selectedItemId={editor.selectedItemId}
+          selectedItemIds={editor.selectedItemIds}
           selectedEntryId={inspectorEntry?.rootId === editor.selectedItemId ? inspectorEntry.entryId : null}
           selectedCategoryId={editor.selectedCategoryId}
           inspectedCategoryId={editor.inspectedCategoryId}
@@ -418,10 +424,12 @@ function App({ zooId }: { zooId: string }) {
           onToggleCategory={(id) => { const category = project.categories.find((entry) => entry.id === id); if (category) editor.updateCategory(id, { visible: !category.visible }) }}
           onToggleAllCategories={() => editor.updateAllCategories({ visible: !project.categories.every((category) => category.visible) })}
           onCreateCategory={editor.createCategory}
-          onSelectItem={(rootId, memberId) => {
+          onSelectItem={(rootId, memberId, additive) => {
+            if (additive && !memberId) { setInspectorEntry(null); editor.toggleItemSelection(rootId); return }
             editor.setSelectedItemId(rootId)
             setInspectorEntry({ rootId, entryId: memberId ?? rootId })
           }}
+          onClearSelection={() => editor.setSelectedItemId(null)}
           onFocusItem={focusItemOnMap}
           onAddItem={() => editor.setActiveTool(editor.activeTool === 'add' ? 'select' : 'add')}
         />}
@@ -447,6 +455,7 @@ function App({ zooId }: { zooId: string }) {
             contentLocale={contentLocale}
             enabledLocales={project.enabledLocales}
             selectedItemId={editor.selectedItemId}
+            selectedItemIds={editor.selectedItemIds}
             addMode={zoneMode ? addingZone : editor.activeTool === 'add'}
             focusRequest={mapFocusRequest}
             phonePreviewRequest={phonePreviewRequest}
@@ -463,7 +472,7 @@ function App({ zooId }: { zooId: string }) {
               return ids.map((id) => editor.assetUrls[id]).filter(Boolean)
             }}
             getFactIconUrl={(fact) => fact.iconAssetId ? editor.assetUrls[fact.iconAssetId] : null}
-            onSelect={(id) => { if (!zoneMode) { setInspectorEntry(null); editor.setSelectedItemId(id) } }}
+            onSelect={(id, options) => { if (zoneMode) return; setInspectorEntry(null); if (id && options?.additive) editor.toggleItemSelection(id); else editor.setSelectedItemId(id) }}
             onAddGroupMember={addGroupMember}
             onAdd={position => {
               if (!zoneMode) { editor.createItemAt(position); return }
@@ -485,7 +494,14 @@ function App({ zooId }: { zooId: string }) {
           if (!source) return
           const zone = { ...source, id: crypto.randomUUID(), title: `${source.title} (Kopie)`, position: { x: Math.min(1, source.position.x + .03), y: Math.min(1, source.position.y + .03) } }
           editor.updateMapSettings({ zones: { ...zones, labels: [...zones.labels, zone] } }); setSelectedZoneId(zone.id)
-        }}/> : selectedItem ? <GroupInspector
+        }}/> : selectedItems.length > 1 ? <BulkItemInspector
+            items={selectedItems}
+            categories={localizedCategories}
+            onUpdate={(patch) => editor.updateItems(editor.selectedItemIds, patch)}
+            onDuplicate={() => { const count = selectedItems.length; editor.duplicateSelected(); toast(`${count} Punkte dupliziert`) }}
+            onDelete={() => setDeleteDialogOpen(true)}
+            onClear={() => editor.setSelectedItemId(null)}
+          /> : selectedItem ? <GroupInspector
             focusEntry={inspectorEntry?.rootId === selectedItem.id ? inspectorEntry : undefined}
             onAddMember={addGroupMember}
             onRemoveMember={(parentId, memberId) => {
@@ -517,6 +533,8 @@ function App({ zooId }: { zooId: string }) {
             onChooseIcon={() => { setAssetSelectionField('categoryIconAssetId'); setAssetManagerOpen(true) }}
             onDelete={() => setDeleteCategoryDialogOpen(true)}
             onDeselect={() => editor.setInspectedCategoryId(null)}
+            itemCount={editAllCategories ? project.items.length : project.items.filter((item) => item.categoryId === selectedCategory?.id).length}
+            onSelectItems={() => editor.setSelectedItemIds(project.items.filter((item) => editAllCategories || item.categoryId === selectedCategory?.id).map((item) => item.id))}
           /> : <InspectorPanel
             item={null}
             contentLocale={contentLocale}
@@ -624,7 +642,13 @@ function App({ zooId }: { zooId: string }) {
         onSelect={selectAsset}
         onClose={() => { setAssetManagerOpen(false); setAssetSelectionField(null) }}
       />
-      <ConfirmDialog open={deleteDialogOpen} title={`„${selectedItem?.title ?? 'Punkt'}“ löschen?`} description="Der Punkt wird aus dem Entwurf gelöscht. Die Aktion kann mit Strg+Z rückgängig gemacht werden." onConfirm={() => { editor.deleteSelected(); toast('Punkt gelöscht', 'info') }} onClose={() => setDeleteDialogOpen(false)}/>
+      <ConfirmDialog
+        open={deleteDialogOpen}
+        title={selectedItems.length > 1 ? `${selectedItems.length} Punkte löschen?` : `„${selectedItem?.title ?? 'Punkt'}“ löschen?`}
+        description={selectedItems.length > 1 ? 'Die ausgewählten Punkte werden aus dem Entwurf gelöscht. Einmal Strg+Z stellt alle wieder her.' : 'Der Punkt wird aus dem Entwurf gelöscht. Die Aktion kann mit Strg+Z rückgängig gemacht werden.'}
+        onConfirm={() => { const count = selectedItems.length; editor.deleteSelected(); toast(count > 1 ? `${count} Punkte gelöscht` : 'Punkt gelöscht', 'info') }}
+        onClose={() => setDeleteDialogOpen(false)}
+      />
       <ConfirmDialog open={deleteCategoryDialogOpen} title={`„${selectedCategory?.name ?? 'Kategorie'}“ löschen?`} description="Die Kategorie und alle zugehörigen Punkte werden aus dem Entwurf gelöscht. Die Aktion kann mit Strg+Z rückgängig gemacht werden." onConfirm={() => { editor.deleteSelectedCategory(); toast('Kategorie gelöscht', 'info') }} onClose={() => setDeleteCategoryDialogOpen(false)}/>
       <ActivityPanel open={activityOpen} entries={editor.journal.map((entry) => ({ id: entry.id, type: entry.type, timestamp: entry.occurredAt, objectId: entry.affectedEntityId }))} onClose={() => setActivityOpen(false)}/>
       <ToastRegion toasts={toasts} dismiss={(id) => setToasts((current) => current.filter((entry) => entry.id !== id))}/>

@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MapCategory, MapItem } from '../domain/models'
 import { LeftSidebar, type VisibilityFilter } from './LeftSidebar'
 
@@ -30,6 +30,8 @@ const visibleItem: MapItem = {
   createdAt: '2026-09-02T00:00:00.000Z',
   updatedAt: '2026-09-02T00:00:00.000Z',
 }
+
+afterEach(cleanup)
 
 function renderSidebar(visibility: VisibilityFilter) {
   return render(
@@ -70,7 +72,7 @@ describe('LeftSidebar visibility filter', () => {
     const { container, rerender } = render(<LeftSidebar {...props} />)
     const ui = within(container)
     fireEvent.click(ui.getByRole('button', { name: 'Luchs Tiere · Gruppe: Bär' }))
-    expect(onSelectItem).toHaveBeenCalledWith('bear', 'lynx')
+    expect(onSelectItem).toHaveBeenCalledWith('bear', 'lynx', false)
     fireEvent.click(ui.getByRole('button', { name: 'Luchs auf der Karte zentrieren' }))
     expect(onFocusItem).toHaveBeenCalledWith('bear')
     rerender(<LeftSidebar {...props} search="" />)
@@ -82,6 +84,32 @@ describe('LeftSidebar visibility filter', () => {
     expect(ui.getByText('Keine Punkte gefunden')).toBeInTheDocument()
     rerender(<LeftSidebar {...props} categories={[hiddenCategory]} visibility="hidden" />)
     expect(ui.getByText('Luchs')).toBeInTheDocument()
+  })
+
+  it('adds points with Shift or Ctrl and shows the selection bar for several points', () => {
+    const wolf = { ...visibleItem, id: 'wolf', title: 'Wolf' }
+    const onSelectItem = vi.fn(), onClearSelection = vi.fn()
+    const props = {
+      categories: [{ ...hiddenCategory, visible: true }], items: [visibleItem, wolf], selectedItemId: null,
+      selectedCategoryId: null, inspectedCategoryId: null, search: '', visibility: 'all' as const, activeTool: 'select' as const,
+      onSearch: vi.fn(), onVisibility: vi.fn(), onCategory: vi.fn(), onToggleCategory: vi.fn(),
+      onToggleAllCategories: vi.fn(), onCreateCategory: vi.fn(), onSelectItem, onFocusItem: vi.fn(), onAddItem: vi.fn(), onClearSelection,
+    }
+    const { container, rerender } = render(<LeftSidebar {...props} selectedItemIds={['bear']} selectedItemId="bear" />)
+    const ui = within(container)
+    fireEvent.click(ui.getByRole('button', { name: 'Wolf Tiere' }), { shiftKey: true })
+    expect(onSelectItem).toHaveBeenLastCalledWith('wolf', undefined, true)
+    fireEvent.click(ui.getByRole('button', { name: 'Wolf Tiere' }), { ctrlKey: true })
+    expect(onSelectItem).toHaveBeenLastCalledWith('wolf', undefined, true)
+    expect(ui.getByRole('button', { name: 'Punkt hinzufügen' })).toBeInTheDocument()
+
+    rerender(<LeftSidebar {...props} selectedItemIds={['bear', 'wolf']} />)
+    expect(ui.getByText('2 Punkte ausgewählt')).toBeInTheDocument()
+    expect(ui.getByText('2 ausgewählt')).toBeInTheDocument()
+    expect(container.querySelectorAll('.item-row.selected')).toHaveLength(2)
+    expect(ui.queryByRole('button', { name: 'Punkt hinzufügen' })).toBeNull()
+    fireEvent.click(ui.getByRole('button', { name: 'Aufheben' }))
+    expect(onClearSelection).toHaveBeenCalled()
   })
 
   it('treats an item in a hidden category as hidden', () => {

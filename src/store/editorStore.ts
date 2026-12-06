@@ -41,6 +41,8 @@ interface EditorState {
   assets: Asset[]
   assetUrls: Record<string, string>
   selectedItemId: string | null
+  /** Every selected point; selectedItemId is set only when exactly one is selected. */
+  selectedItemIds: string[]
   selectedCategoryId: string | null
   inspectedCategoryId: string | null
   search: string
@@ -62,9 +64,14 @@ interface EditorState {
   setSelectedCategoryId: (id: string | null) => void
   setInspectedCategoryId: (id: string | null) => void
   setSelectedItemId: (id: string | null) => void
+  setSelectedItemIds: (ids: string[]) => void
+  /** Adds the point to the selection or removes it (Shift/Ctrl+click). */
+  toggleItemSelection: (id: string) => void
   setActiveTool: (tool: Tool) => void
   createItemAt: (position: NormalizedPosition) => void
   updateItem: (id: string, patch: Partial<MapItem>) => void
+  /** Same patch for several points as one undo step. */
+  updateItems: (ids: string[], patch: Partial<MapItem> | ((item: MapItem) => Partial<MapItem>)) => void
   moveItem: (id: string, position: NormalizedPosition) => void
   previewMoveItem: (id: string, position: NormalizedPosition) => void
   duplicateSelected: () => void
@@ -112,6 +119,11 @@ function opened(): ZooRepositories {
 const history = new CommandHistory(150)
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 let initialized = false
+
+function selection(ids: string | null | readonly string[]) {
+  const list = typeof ids === 'string' ? [ids] : ids ? [...new Set(ids)] : []
+  return { selectedItemIds: list, selectedItemId: list.length === 1 ? list[0]! : null }
+}
 
 // Product defaults for a brand-new zoo: generic categories and icons only, no zoo content.
 const defaultCategories: Array<Omit<MapCategory, 'sortOrder'>> = [
@@ -222,6 +234,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
     assets: [],
     assetUrls: {},
     selectedItemId: null,
+    selectedItemIds: [],
     selectedCategoryId: null,
     inspectedCategoryId: null,
     search: '',
@@ -260,7 +273,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
         const assets = await zoo.assetRepository.list()
         const assetUrls = await loadAssetUrls(assets)
         const latest = await zoo.publishRepository.getLatest(project.id)
-        set({ project, assets, assetUrls, selectedItemId: project.items[0]?.id ?? null, inspectedCategoryId: null, loading: false, lastPublishedAt: latest?.publishedAt ?? null, publishedVersion: latest?.version ?? 0 })
+        set({ project, assets, assetUrls, ...selection(project.items[0]?.id ?? null), inspectedCategoryId: null, loading: false, lastPublishedAt: latest?.publishedAt ?? null, publishedVersion: latest?.version ?? 0 })
       } catch (error) {
         initialized = false
         set({ loading: false, error: `Fehler beim Laden: ${errorMessage(error)}` })
@@ -268,9 +281,14 @@ export const useEditorStore = create<EditorState>((set, get) => {
     },
     setSearch: (search) => set({ search }),
     setVisibilityFilter: (visibilityFilter) => set({ visibilityFilter }),
-    setSelectedCategoryId: (selectedCategoryId) => set({ selectedCategoryId, inspectedCategoryId: selectedCategoryId, selectedItemId: null, activeTool: 'select' }),
+    setSelectedCategoryId: (selectedCategoryId) => set({ selectedCategoryId, inspectedCategoryId: selectedCategoryId, ...selection(null), activeTool: 'select' }),
     setInspectedCategoryId: (inspectedCategoryId) => set({ inspectedCategoryId }),
-    setSelectedItemId: (selectedItemId) => set({ selectedItemId, inspectedCategoryId: null, activeTool: 'select' }),
+    setSelectedItemId: (selectedItemId) => set({ ...selection(selectedItemId), inspectedCategoryId: null, activeTool: 'select' }),
+    setSelectedItemIds: (ids) => set({ ...selection(ids), inspectedCategoryId: null, activeTool: 'select' }),
+    toggleItemSelection: (id) => {
+      const current = get().selectedItemIds
+      set({ ...selection(current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id]), inspectedCategoryId: null, activeTool: 'select' })
+    },
     setActiveTool: (activeTool) => set({ activeTool }),
 
     createItemAt: (position) => {
@@ -280,32 +298,50 @@ export const useEditorStore = create<EditorState>((set, get) => {
       if (!categoryId) return set({ error: 'Erstellen Sie zuerst eine Kategorie' })
       const itemId = crypto.randomUUID()
       commit('createItem', 'item', itemId, (current) => createItem(current, { id: itemId, categoryId, title: 'Neuer Punkt', position }))
-      set({ selectedItemId: itemId, inspectedCategoryId: null, activeTool: 'select' })
+      set({ ...selection(itemId), inspectedCategoryId: null, activeTool: 'select' })
     },
     updateItem: (id, patch) => {
       const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...allowed } = patch
       void _id; void _createdAt; void _updatedAt
       if (Object.keys(allowed).length) commit('updateItem', 'item', id, (project) => updateItem(project, { itemId: id, patch: allowed }))
     },
+    updateItems: (ids, patch) => {
+      const unique = [...new Set(ids)]
+      if (!unique.length) return
+      const patchFor = (project: MapProject, itemId: string) => {
+        const item = project.items.find((entry) => entry.id === itemId)
+        const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...allowed } = typeof patch === 'function' ? (item ? patch(item) : {}) : patch
+        void _id; void _createdAt; void _updatedAt
+        return allowed
+      }
+      const apply = (project: MapProject, itemId: string) => {
+        const allowed = patchFor(project, itemId)
+        return Object.keys(allowed).length ? updateItem(project, { itemId, patch: allowed }) : project
+      }
+      if (unique.length === 1) return commit('updateItem', 'item', unique[0]!, (project) => apply(project, unique[0]!))
+      commit('updateItem', 'project', 'multiple-items', (project) => unique.reduce(apply, project))
+    },
     moveItem: (id, position) => commit('moveItem', 'item', id, (project) => moveItem(project, { itemId: id, position })),
     previewMoveItem: (itemId, position) => set({ dragPreview: { itemId, position } }),
     duplicateSelected: () => {
-      const itemId = get().selectedItemId
-      if (!itemId) return
-      const newId = crypto.randomUUID()
-      commit('duplicateItem', 'item', itemId, (project) => duplicateItem(project, { itemId, id: newId }))
-      set({ selectedItemId: newId })
+      const ids = get().selectedItemIds
+      if (!ids.length) return
+      const newIds = ids.map(() => crypto.randomUUID())
+      if (ids.length === 1) commit('duplicateItem', 'item', ids[0]!, (project) => duplicateItem(project, { itemId: ids[0]!, id: newIds[0]! }))
+      else commit('duplicateItem', 'project', 'multiple-items', (project) => ids.reduce((current, itemId, index) => duplicateItem(current, { itemId, id: newIds[index]! }), project))
+      set(selection(newIds))
     },
     deleteSelected: () => {
-      const itemId = get().selectedItemId
-      if (!itemId) return
-      commit('deleteItem', 'item', itemId, (project) => deleteItem(project, { itemId }))
-      set({ selectedItemId: null })
+      const ids = get().selectedItemIds
+      if (!ids.length) return
+      if (ids.length === 1) commit('deleteItem', 'item', ids[0]!, (project) => deleteItem(project, { itemId: ids[0]! }))
+      else commit('deleteItem', 'project', 'multiple-items', (project) => ids.reduce((current, itemId) => deleteItem(current, { itemId }), project))
+      set(selection(null))
     },
     createCategory: () => {
       const id = crypto.randomUUID()
       commit('createCategory', 'category', id, (project) => createCategory(project, { id, name: 'Neue Kategorie', type: 'custom', color: '#4F8F64', defaultIconAssetId: null, markerStyle: 'circle', visible: true }))
-      set({ selectedCategoryId: id, inspectedCategoryId: id, selectedItemId: null, activeTool: 'select' })
+      set({ selectedCategoryId: id, inspectedCategoryId: id, ...selection(null), activeTool: 'select' })
     },
     updateCategory: (id, patch) => {
       const { id: _id, ...allowed } = patch
@@ -353,7 +389,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
       const categoryId = get().inspectedCategoryId
       if (!categoryId || !get().project?.categories.some((category) => category.id === categoryId)) return
       commit('deleteCategory', 'category', categoryId, (project) => deleteCategory(project, { categoryId, deleteItems: true }))
-      set({ selectedCategoryId: null, inspectedCategoryId: null, selectedItemId: null })
+      set({ selectedCategoryId: null, inspectedCategoryId: null, ...selection(null) })
     },
     undo: () => {
       const project = get().project
@@ -440,7 +476,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
       set({ assets, assetUrls })
       await zoo.contentRepository.save(project)
       history.clear()
-      set({ project, selectedItemId: project.items[0]?.id ?? null, selectedCategoryId: null, inspectedCategoryId: null, activeTool: 'select', saveStatus: 'saved', canUndo: false, canRedo: false, journal: [], error: null })
+      set({ project, ...selection(project.items[0]?.id ?? null), selectedCategoryId: null, inspectedCategoryId: null, activeTool: 'select', saveStatus: 'saved', canUndo: false, canRedo: false, journal: [], error: null })
     },
     saveStartupTemplate: async () => {
       const project = get().project

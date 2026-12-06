@@ -73,6 +73,8 @@ export interface MapCanvasProps {
   contentLocale?: string;
   enabledLocales?: readonly string[];
   selectedItemId?: string | null;
+  /** Further highlighted points of a multiple selection. */
+  selectedItemIds?: readonly string[];
   addMode?: boolean;
   disabled?: boolean;
   focusRequest?: MapFocusRequest | null;
@@ -88,7 +90,8 @@ export interface MapCanvasProps {
   getItemImageUrl?: (item: MapItem) => string | null | undefined;
   getItemImageUrls?: (item: MapItem) => string[];
   getFactIconUrl?: (fact: MapFact, item: MapItem) => string | null | undefined;
-  onSelect?: (itemId: string | null) => void;
+  /** additive: Shift, Ctrl or Cmd was held — add to or remove from the selection. */
+  onSelect?: (itemId: string | null, options?: { additive: boolean }) => void;
   onAddGroupMember?: (itemId: string) => void;
   onAdd?: (position: NormalizedPosition) => void;
   onMove?: (itemId: string, position: NormalizedPosition) => void;
@@ -670,6 +673,7 @@ export function MapCanvas({
   contentLocale,
   enabledLocales = ['de'],
   selectedItemId = null,
+  selectedItemIds,
   addMode = false,
   disabled = false,
   focusRequest = null,
@@ -698,6 +702,8 @@ export function MapCanvas({
   const zoneFontFamily = useMapFont(mapSettings.zones?.typography, fontAssetUrls);
   const [zoneZoomScale, setZoneZoomScale] = useState(1);
   const [phonePreview, setPhonePreview] = useState(false);
+  const selectionKey = selectedItemIds?.join('|') ?? '';
+  const multiSelection = useMemo(() => new Set(selectionKey ? selectionKey.split('|') : []), [selectionKey]);
   const [clientPreviewItemId, setClientPreviewItemId] = useState<string | null>(null);
   const [clientMemberId, setClientMemberId] = useState<string | null>(null);
   const [clientDetailsOpen, setClientDetailsOpen] = useState(false);
@@ -1017,7 +1023,7 @@ export function MapCanvas({
       renderedItemIds.add(item.id);
 
       const iconUrl = getItemIconUrl?.(item, category);
-      const isSelected = !phonePreview && item.id === selectedItemId;
+      const isSelected = !phonePreview && (item.id === selectedItemId || multiSelection.has(item.id));
       const isDraggable = canDragMarker(item.id, selectedItemId, disabled, phonePreview);
       const signature = [
         item.title,
@@ -1050,7 +1056,7 @@ export function MapCanvas({
           })
           .addTo(map);
 
-        marker.on('click', () => {
+        marker.on('click', (event: L.LeafletMouseEvent) => {
           if (stateRef.current.phonePreview) {
             callbacksRef.current.onSelect?.(item.id);
             setClientPreviewItemId(item.id);
@@ -1059,7 +1065,8 @@ export function MapCanvas({
             setClientEventsOpen(false);
             return;
           }
-          callbacksRef.current.onSelect?.(item.id);
+          const original = event.originalEvent;
+          callbacksRef.current.onSelect?.(item.id, { additive: Boolean(original && (original.shiftKey || original.ctrlKey || original.metaKey)) });
         });
         marker.on('dragstart', () => {
           draggingItemRef.current = item.id;
@@ -1129,6 +1136,7 @@ export function MapCanvas({
     items,
     phonePreview,
     selectedItemId,
+    multiSelection,
   ]);
 
   useEffect(() => {
