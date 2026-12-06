@@ -12,5 +12,7 @@
     "noEmit": true,
     "strict": true
   },
-  "include": ["vite.config.ts", "vitest.config.ts", "vitest.rules.config.ts", "tests"]
+  "include": ["vite.config.ts", "vitest.config.ts", "vitest.rules.config.ts", "tests"],
+  "//": "tests/functions imports functions/ (own dependencies, not installed by Vercel); it is type-checked by functions/tsconfig.json.",
+  "exclude": ["tests/functions"]
 }
