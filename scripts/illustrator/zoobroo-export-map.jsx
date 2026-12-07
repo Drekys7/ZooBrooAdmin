@@ -13,12 +13,16 @@
 //   5. Writes markers.json: position, type, name, symbol and text of every object on the
 //      chosen marker layers (icons, labels, animal drawings), in pixels of basemap.png,
 //      so content packs can place points exactly (docs/CONTENT_PACKS.md).
-//   6. Writes zoobroo-export.json with the bounds and settings, then restores the layer
-//      visibility. The .ai file is never saved by this script.
+//   6. Optionally renders every object of chosen layers alone (neighbours hidden) as a
+//      transparent PNG, objects/<n>.png with n = position in markers.json: the zoo's own
+//      animal drawings and pictograms, used as marker images in a content pack.
+//   7. Writes zoobroo-export.json with the bounds and settings, then restores the layer and
+//      object visibility. The .ai file is never saved by this script.
 //
 // Without dialog (automation): set $.global.ZOOBROO_EXPORT = { include: [layer names],
-// markerLayers: [layer names], width, margin, pathName, transparent } before running the
-// script. Then nothing is shown and the report goes into zoobroo-export.json.
+// markerLayers: [layer names], objectImageLayers: [layer names], objectImageSize, width,
+// margin, pathName, transparent } before running the script. Then nothing is shown and the
+// report goes into zoobroo-export.json.
 //
 // ExtendScript is ES3: no let/const, no JSON object, no Array.prototype.map etc.
 // Non-ASCII text is written as \u escapes so the file encoding does not matter.
@@ -38,6 +42,8 @@
   var EXCLUDE_BY_DEFAULT = /^(legende|legend|öffnungszeit|oeffnungszeit|icons?\b|piktogramm|beschriftung|div\.?\s*beschriftung|text|labels?\b)/i;
   // Layers whose objects mark places: icons, labels and the animal drawings.
   var MARKERS_BY_DEFAULT = /^(icons?\b|piktogramm|beschriftung|div\.?\s*beschriftung|tiere|animals?\b|labels?\b)/i;
+  // Layers whose objects are pictures worth reusing as marker images.
+  var OBJECT_IMAGES_BY_DEFAULT = /^(icons?\b|piktogramm|tiere|animals?\b)/i;
   var preset = $.global.ZOOBROO_EXPORT;
   var quiet = Boolean(preset);
 
@@ -112,9 +118,12 @@
     }
 
     var markerList = [];
+    var markerItems = [];
     for (i = 0; i < doc.layers.length; i++) {
-      if (settings.markers[i]) collectMarkers(doc.layers[i], doc.layers[i].name, clip, pixelWidth, pixelHeight, markerList);
+      if (settings.markers[i]) collectMarkers(doc.layers[i], doc.layers[i].name, clip, pixelWidth, pixelHeight, markerList, markerItems, settings.objectImages[i]);
     }
+    var imageCount = exportObjectImages(doc, outFolder, markerList, markerItems, settings.objectImageSize);
+    if (imageCount) report.push("objects/  " + imageCount + " Einzelbilder (" + settings.objectImageSize + " px)");
     writeText(new File(outFolder.fsName + "/markers.json"), toJson({
       kind: "zoobroo-markers",
       source: doc.name,
@@ -179,6 +188,16 @@
       markerBoxes.push(markerBox);
     }
 
+    var imagePanel = dialog.add("panel", undefined, "Objekte als Einzelbilder (objects/, nur mit Position)");
+    imagePanel.orientation = "column";
+    imagePanel.alignChildren = "left";
+    var imageBoxes = [];
+    for (var v = 0; v < document.layers.length; v++) {
+      var imageBox = imagePanel.add("checkbox", undefined, document.layers[v].name);
+      imageBox.value = OBJECT_IMAGES_BY_DEFAULT.test(document.layers[v].name);
+      imageBoxes.push(imageBox);
+    }
+
     var optionPanel = dialog.add("panel", undefined, "Ausgabe");
     optionPanel.orientation = "column";
     optionPanel.alignChildren = "left";
@@ -215,11 +234,17 @@
     }
 
     var markers = [];
-    for (var r = 0; r < markerBoxes.length; r++) markers.push(markerBoxes[r].value);
+    var objectImages = [];
+    for (var r = 0; r < markerBoxes.length; r++) {
+      markers.push(markerBoxes[r].value);
+      objectImages.push(markerBoxes[r].value && imageBoxes[r].value);
+    }
 
     return {
       include: include,
       markers: markers,
+      objectImages: objectImages,
+      objectImageSize: 256,
       width: width,
       margin: margin,
       pathName: trim(pathInput.text),
@@ -231,14 +256,18 @@
   function settingsFromPreset(document, value) {
     var include = [];
     var markers = [];
+    var objectImages = [];
     for (var n = 0; n < document.layers.length; n++) {
       var name = document.layers[n].name;
       include.push(value.include ? contains(value.include, name) : document.layers[n].visible && !EXCLUDE_BY_DEFAULT.test(name));
       markers.push(value.markerLayers ? contains(value.markerLayers, name) : MARKERS_BY_DEFAULT.test(name));
+      objectImages.push(markers[n] && (value.objectImageLayers ? contains(value.objectImageLayers, name) : OBJECT_IMAGES_BY_DEFAULT.test(name)));
     }
     return {
       include: include,
       markers: markers,
+      objectImages: objectImages,
+      objectImageSize: value.objectImageSize || 256,
       width: value.width || 8000,
       margin: value.margin === undefined ? 32 : value.margin,
       pathName: value.pathName === undefined ? "Weg" : value.pathName,
@@ -334,7 +363,9 @@
 
   // One entry per top-level object of the layer (and its sublayers); groups report the text
   // they contain, symbols their symbol name, placed images their file name.
-  function collectMarkers(layer, layerName, bounds, width, height, out) {
+  // `items` gets the page item of every entry (same index); `withImage` marks entries whose
+  // object is rendered to objects/<n>.png afterwards.
+  function collectMarkers(layer, layerName, bounds, width, height, out, items, withImage) {
     var n;
     for (n = 0; n < layer.pageItems.length; n++) {
       var item = layer.pageItems[n];
@@ -361,8 +392,89 @@
       var text = textOf(item);
       if (text) entry.text = text;
       out.push(entry);
+      items.push(withImage ? item : null);
     }
-    for (n = 0; n < layer.layers.length; n++) collectMarkers(layer.layers[n], layerName + " / " + layer.layers[n].name, bounds, width, height, out);
+    for (n = 0; n < layer.layers.length; n++) collectMarkers(layer.layers[n], layerName + " / " + layer.layers[n].name, bounds, width, height, out, items, withImage);
+  }
+
+  // Renders each marked object alone: every other layer and every other object of its layer is
+  // hidden, so overlapping neighbours (icon clusters) stay out of the picture. Sets entry.image.
+  function exportObjectImages(document, folder, entries, items, size) {
+    var targets = [];
+    for (var n = 0; n < items.length; n++) if (items[n]) targets.push(n);
+    if (!targets.length) return 0;
+    var imageFolder = new Folder(folder.fsName + "/objects");
+    if (!imageFolder.exists && !imageFolder.create()) throw new Error("Ordner nicht anlegbar: " + imageFolder.fsName);
+
+    // Every object on a layer that has targets; hidden and locked states are restored at the end
+    // (locked layers and objects cannot be hidden).
+    var touched = [];
+    var layerState = [];
+    for (n = 0; n < document.layers.length; n++) layerState.push({ visible: document.layers[n].visible, locked: document.layers[n].locked });
+    try {
+      for (n = 0; n < document.layers.length; n++) document.layers[n].visible = false;
+      for (var t = 0; t < targets.length; t++) {
+        var layer = topLayer(items[targets[t]]);
+        if (layer.visible) continue;
+        layer.visible = true;
+        layer.locked = false;
+        collectLayerItems(layer, touched);
+      }
+      for (n = 0; n < touched.length; n++) {
+        if (touched[n].locked) touched[n].item.locked = false;
+        touched[n].item.hidden = true;
+      }
+
+      var options = new ImageCaptureOptions();
+      options.antiAliasing = true;
+      options.transparency = true;
+      for (t = 0; t < targets.length; t++) {
+        var index = targets[t];
+        var item = items[index];
+        // Square picture with the object centred: marker images are square, so tall or wide
+        // drawings keep their proportions instead of overflowing the marker.
+        var box = squareBox(itemBounds(item) || item.visibleBounds);
+        var longest = Math.abs(box[2] - box[0]);
+        if (!(longest > 0)) continue;
+        options.resolution = Math.min(2400, 72 * size / longest);
+        item.hidden = false;
+        var name = "objects/" + (index + 1) + ".png";
+        document.imageCapture(new File(folder.fsName + "/" + name), box, options);
+        item.hidden = true;
+        entries[index].image = name;
+      }
+    } finally {
+      for (n = 0; n < touched.length; n++) {
+        touched[n].item.hidden = touched[n].hidden;
+        if (touched[n].locked) touched[n].item.locked = true;
+      }
+      for (n = 0; n < document.layers.length; n++) {
+        document.layers[n].visible = layerState[n].visible;
+        document.layers[n].locked = layerState[n].locked;
+      }
+    }
+    return targets.length;
+  }
+
+  function squareBox(box) {
+    var width = Math.abs(box[2] - box[0]);
+    var height = Math.abs(box[1] - box[3]);
+    var half = Math.max(width, height) / 2;
+    var cx = (box[0] + box[2]) / 2;
+    var cy = (box[1] + box[3]) / 2;
+    var up = box[1] > box[3];
+    return [cx - half, up ? cy + half : cy - half, cx + half, up ? cy - half : cy + half];
+  }
+
+  function topLayer(item) {
+    var layer = item.layer;
+    while (layer.parent && layer.parent.typename === "Layer") layer = layer.parent;
+    return layer;
+  }
+
+  function collectLayerItems(layer, out) {
+    for (var n = 0; n < layer.pageItems.length; n++) out.push({ item: layer.pageItems[n], hidden: layer.pageItems[n].hidden, locked: layer.pageItems[n].locked });
+    for (n = 0; n < layer.layers.length; n++) collectLayerItems(layer.layers[n], out);
   }
 
   function textOf(item) {

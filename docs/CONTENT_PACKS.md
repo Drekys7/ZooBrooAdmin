@@ -82,9 +82,19 @@ Texte ohne `translations` gehören zur Hauptsprache der Karte (meist `de`). `tra
 - `basemap.png`: Hintergrundkarte ohne Symbole und Beschriftungen (für den Editor),
 - `reference.png`: dieselbe Karte mit allen Ebenen, gleicher Ausschnitt und Maßstab,
 - `markers.json`: jedes Objekt der Positionsebenen (Symbole, Beschriftungen, Tierzeichnungen) mit Ebene, Typ, Name, Symbolname, Text, Mittelpunkt `x`/`y` und `bounds` in Pixeln von `basemap.png`,
-- `wege.json`/`wege.svg`: Wegeflächen.
+- `wege.json`/`wege.svg`: Wegeflächen,
+- `objects/<n>.png`: jedes Objekt der gewählten Ebenen einzeln, freigestellt (transparent, quadratisch, 256 px; Nachbarn ausgeblendet). `n` ist die Position in `markers.json`, dort steht der Pfad als `image`. So werden die **eigenen Zeichnungen und Piktogramme des Zoos** zu Markern: im Paket `"icon": "objects/93.png"` beim Punkt bzw. als Standardsymbol der Kategorie, dazu `"markerStyle": "image"` und `"colorizeIcon": false`.
 
-Die Pixel aus `markers.json` passen direkt in ein Paket mit `"reference": { "width": …, "height": … }` aus `markers.json` → `image`. Ohne Dialog (Automatisierung): vor dem Skript `$.global.ZOOBROO_EXPORT = { pathName: "Weg" }` setzen (optional `include`, `markerLayers`, `width`, `margin`, `transparent`).
+Werden die Tierzeichnungen als Marker benutzt, gehört ihre Ebene **nicht** in `basemap.png` (sonst erscheinen sie doppelt). Marker haben eine feste Bildschirmgröße: mit `iconScale` (Bild-Marker: 1 ≈ 73 px) und `showAtZoom` so einstellen, dass die Gesamtansicht nicht überfüllt ist.
+
+Die Pixel aus `markers.json` passen direkt in ein Paket mit `"reference": { "width": …, "height": … }` aus `markers.json` → `image`. Ohne Dialog (Automatisierung): vor dem Skript `$.global.ZOOBROO_EXPORT = { pathName: "Weg" }` setzen (optional `include`, `markerLayers`, `objectImageLayers`, `objectImageSize`, `width`, `margin`, `transparent`). Aus PowerShell über COM, im bereits geöffneten Dokument (es wird weder gespeichert noch geschlossen):
+
+```powershell
+$ai = New-Object -ComObject Illustrator.Application
+$ai.DoJavaScript('$.global.ZOOBROO_EXPORT = { include: ["Wasser", "Flächen"], objectImageLayers: ["Tiere"] }; $.evalFile(new File("C:/…/scripts/illustrator/zoobroo-export-map.jsx"));')
+```
+
+Beschriftungen, deren Text außerhalb der Karte steht (mit Hinweislinie), markieren nicht den Ort selbst: die Position am Ziel der Linie bzw. am Symbol daneben ablesen (`reference.png`).
 
 ### Prüfwerkzeuge (offline, ohne Anmeldung)
 
