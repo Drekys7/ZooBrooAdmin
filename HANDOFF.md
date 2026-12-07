@@ -293,6 +293,12 @@ Git: `C:\Users\ssbor\AppData\Local\GitHubDesktop\app-<версия>\resources\ap
 - `src/components/MapCanvas.tsx` — ~1700 строк, кандидат на разбиение.
 - Язык UI и документации — немецкий; этот файл — на русском.
 
+### Домен и постоянный хостинг (открыто, обсуждено 2026-12-07)
+- Владелец склоняется к IONOS как основному хостингу; Firebase Hosting пока тестовый. Решение отложено.
+- Рекомендация Claude: домен купить/держать в IONOS и направить через DNS на Firebase Hosting (Firebase: «Benutzerdefinierte Domain hinzufügen» → TXT для подтверждения + A-записи в DNS IONOS → Firebase сам выпускает HTTPS-сертификат). Плюсы: свой адрес в QR-кодах (например `karte.zoobroo.de/{slug}`), CDN и выкладка одной командой; хостинг потом можно сменить, поменяв DNS, а QR-коды останутся. Полностью на IONOS — `dist/` + `.htaccess` с теми же правилами, что в `firebase.json`.
+- Для Datenschutz важно: данные карты, тайлы и фото в любом случае грузятся из Firebase Storage (Google), независимо от хостинга оболочки.
+- Домен выбрать **до печати QR-кодов**; после этого меняется только хостинг за ним.
+
 ### Вопросы к Zoo Osnabrück (предложены 2026-12-06, ещё не отправлены)
 Сейчас: права на рисунок карты для цифрового использования (автор, подпись «Karte: …»); обязательства перед спонсорами на карте (Tetra, Q1, noz, Sparkasse и др.) и их логотипы в векторе с разрешением; логотип зоопарка (SVG) и фирменные цвета; есть ли точный план в масштабе (CAD/DWG, кадастр, GPS входов) для геопривязки; кто в зоопарке будет вести карту и как часто меняется файл.
 Позже (к наполнению): список точек с часами работы, кормления и мероприятия, тексты и фото животных с правами, языки, безбарьерные пути, Impressum/Datenschutz, где будут висеть QR-коды.
@@ -309,9 +315,13 @@ npx tsc -b       # проверка типов
 npm run lint     # ESLint 9, eslint.config.js; ошибок быть не должно
 npm run test:firebase  # правила + функции в эмуляторах (нужны Java 21 и npm install --prefix functions)
 npm run build
+npm run build:emulators  # сборка против эмуляторов; npm run emulators отдаёт её на http://127.0.0.1:5002
+npm run build:hosting    # сборка для Firebase Hosting (.env.hosting; без apiKey/appId останавливается)
+npm run deploy:admin     # выкладка админки (сайт zoobros-dev-admin), пошагово — docs/DEPLOYMENT.md
 ```
 
-- Запуск из Claude Desktop: конфиги `dev` (админка) и `client` (клиент) в `.claude/launch.json`.
+- Запуск из Claude Desktop: конфиги в `.claude/launch.json`: `dev` (админка, локальный режим, 5173), `dev-firebase` (админка против эмуляторов, 5175), `client` (комплектная карта, 5174), `client-emulators` (карта по `/{slug}` из эмуляторов, 5176).
+- Встроенный браузер Claude Desktop не регистрирует сервис-воркеры (PWA там не проверить) и, когда скрыт, тормозит загрузку картинок как фоновая вкладка.
 - Архитектура слоёв: `domain → application → infrastructure`, UI в `components`, состояние в `store/editorStore.ts`. Единственная точка сборки репозиториев: `src/infrastructure/composition-root.ts`.
 - Стартовые данные: `public/startup-template.json` (~19 МБ, ассеты в base64).
 
