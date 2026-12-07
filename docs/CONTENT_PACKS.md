@@ -21,6 +21,7 @@ npm run zoo -- apply  paket.json   --zoo <zooId>    # Dateien hochladen, Entwurf
 ```
 
 - `--target emulators` (Standard, `npm run emulators`), `--target hosting` (zoobros-dev aus `.env.hosting`) oder Pfad einer `.env`-Datei.
+- Echtes Projekt: Der Web-Schlüssel aus `.env.hosting` ist auf die Websites von Admin und Karte beschränkt; Skripte senden keine Website-Adresse und bekommen `403 PERMISSION_DENIED`. Für die Befehle einen eigenen API-Schlüssel anlegen (ohne Website-Beschränkung, nur Identity Toolkit, Token Service, Cloud Firestore, Cloud Storage for Firebase), in `.env.cli` eintragen (nicht im Repository, Vorlage siehe Kommentar dort) und `--target .env.cli` verwenden.
 - `--project <id>`, falls der Zoo mehrere Karten hat (sonst die neueste; ohne Karte wird eine leere angelegt).
 - Dateien werden relativ zur Paketdatei gelesen. Eine Datei mit gleichem Namen, gleicher Größe und gleicher Art, die schon im Zoo liegt, wird wiederverwendet statt erneut hochgeladen.
 - Ist der Zoo gleichzeitig im Editor geöffnet, fordert der Editor beim nächsten Speichern zum Neuladen auf. Hat jemand im Editor gerade gespeichert, schlägt `apply` mit einem Konflikt fehl: einfach erneut ausführen.
