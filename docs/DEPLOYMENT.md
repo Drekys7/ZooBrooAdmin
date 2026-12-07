@@ -25,9 +25,12 @@ Hoster (z. B. IONOS) oder eine eigene Domain lässt sich später anschließen, o
    ```
    (z. B. in Cloud Shell; alternativ `gsutil cors set cors.json gs://zoobros-dev.firebasestorage.app`).
    `cors.json` erlaubt nur `GET`/`HEAD`; wer was lesen darf, entscheiden weiterhin die Storage-Regeln.
-7. **Plattformadministrator:** die Custom Claim `platformAdmin` setzt nur das Admin SDK, z. B. in Cloud Shell:
+7. **Plattformadministrator:** zuerst das Konto anlegen (Authentication → Users → Add user; eine freie
+   Registrierung gibt es nicht). Die Custom Claim `platformAdmin` setzt nur das Admin SDK, z. B. in Cloud Shell
+   (firebase-admin ab Version 12 nur noch modular, `admin.auth()` gibt es nicht mehr):
    ```
-   node -e "const a=require('firebase-admin');a.initializeApp({projectId:'zoobros-dev'});a.auth().getUserByEmail('<E-Mail>').then(u=>a.auth().setCustomUserClaims(u.uid,{platformAdmin:true})).then(()=>console.log('ok'))"
+   mkdir -p ~/zoobroo-admin && cd ~/zoobroo-admin && npm init -y >/dev/null && npm install firebase-admin
+   node -e "const {initializeApp}=require('firebase-admin/app');const {getAuth}=require('firebase-admin/auth');initializeApp({projectId:'zoobros-dev'});const auth=getAuth();auth.getUserByEmail('<E-Mail>').then(u=>auth.setCustomUserClaims(u.uid,{platformAdmin:true})).then(()=>console.log('platformAdmin gesetzt'))"
    ```
    Danach einmal ab- und wieder anmelden.
 

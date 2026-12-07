@@ -51,6 +51,16 @@ describe("createZoo", () => {
     expect(JSON.stringify(invites.docs[0].data())).not.toContain(result.inviteToken);
   });
 
+  it("makes the creator an administrator of the new zoo, who becomes owner by accepting the owner invitation", async () => {
+    const creator: Caller = { ...platform, email: "chefin@zoo-nord.test" };
+    const result = await createZoo(services, creator, zooInput);
+    expect(result.creatorRole).toBe("admin");
+    expect((await services.db.doc("zoos/zoo-nord/members/platform").get()).data()).toMatchObject({ uid: "platform", email: "chefin@zoo-nord.test", role: "admin", invitedBy: null });
+    // The creator was also invited as owner: accepting raises the role, never lowers it.
+    await expect(acceptInvite(services, creator, { token: result.inviteToken })).resolves.toMatchObject({ role: "owner" });
+    expect((await services.db.doc("zoos/zoo-nord/members/platform").get()).get("role")).toBe("owner");
+  });
+
   it("refuses a taken zoo id or slug", async () => {
     await createZoo(services, platform, zooInput);
     await expect(createZoo(services, platform, { ...zooInput, slug: "anders" })).rejects.toMatchObject({ code: "already-exists" });

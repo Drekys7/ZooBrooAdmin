@@ -13,6 +13,7 @@ import {
   CreateZooInputSchema,
   DescribeInviteInputSchema,
   INVITE_VALID_DAYS,
+  ZOO_CREATOR_ROLE,
   type AcceptInviteResult,
   type CreateInviteResult,
   type CreateZooResult,
@@ -77,6 +78,7 @@ export async function createZoo(services: Services, caller: Caller, data: unknow
   const now = services.now?.() ?? new Date();
   const zooRef = db.doc(`zoos/${input.zooId}`);
   const slugRef = db.doc(`slugs/${input.slug}`);
+  const creatorRef = db.doc(`zoos/${input.zooId}/members/${user.uid}`);
   const invite = newInvite(db, input.zooId, input.ownerEmail, "owner", user.uid, now);
   await db.runTransaction(async (transaction) => {
     const [zoo, slug] = await transaction.getAll(zooRef, slugRef);
@@ -93,8 +95,10 @@ export async function createZoo(services: Services, caller: Caller, data: unknow
     });
     transaction.create(slugRef, { zooId: input.zooId });
     transaction.create(invite.ref, invite.data);
+    // The creator can set up the zoo right away (see ZOO_CREATOR_ROLE).
+    transaction.create(creatorRef, { uid: user.uid, email: user.email, role: ZOO_CREATOR_ROLE, addedAt: Timestamp.fromDate(now), invitedBy: null });
   });
-  return { zooId: input.zooId, inviteToken: invite.token, expiresAt: invite.expiresAt };
+  return { zooId: input.zooId, inviteToken: invite.token, expiresAt: invite.expiresAt, creatorRole: ZOO_CREATOR_ROLE };
 }
 
 async function inviterRole(db: Firestore, zooId: string, caller: NonNullable<Caller>): Promise<ZooRole | "platformAdmin"> {

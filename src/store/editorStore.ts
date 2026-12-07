@@ -205,6 +205,18 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : 'Unbekannter Fehler'
 }
 
+/**
+ * A new zoo gets its map on the first opening by someone who may edit it. Without such a role
+ * (e.g. platform access only) say so plainly instead of showing the refused upload of an icon.
+ */
+export function loadErrorText(error: unknown, creating: boolean): string {
+  if (creating && /nicht erlaubt/.test(errorMessage(error))) {
+    return 'Dieser Zoo ist noch nicht eingerichtet. Die Karte wird beim ersten Öffnen durch Inhaber, Administratoren oder Bearbeiter angelegt – mit Ihrer Rolle in diesem Zoo (z. B. nur Plattformzugriff) ist das nicht möglich. Nehmen Sie die Einladung an oder lassen Sie sich im Team eintragen.'
+  }
+  const hint = creating ? 'Die Karte dieses Zoos wird beim ersten Öffnen durch Inhaber, Administratoren oder Bearbeiter angelegt. ' : ''
+  return `Fehler beim Laden: ${hint}${errorMessage(error)}`
+}
+
 export const useEditorStore = create<EditorState>((set, get) => {
   const syncHistory = () => set({ canUndo: history.canUndo(), canRedo: history.canRedo(), journal: history.getJournal() })
 
@@ -311,8 +323,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
         set({ project, assets, assetUrls, ...selection(project.items[0]?.id ?? null), inspectedCategoryId: null, loading: false, lastPublishedAt: latest?.publishedAt ?? null, publishedVersion: latest?.version ?? 0 })
       } catch (error) {
         initialized = false
-        const hint = creating ? 'Die Karte dieses Zoos wird beim ersten Öffnen durch einen Inhaber oder Bearbeiter angelegt. ' : ''
-        set({ loading: false, error: `Fehler beim Laden: ${hint}${errorMessage(error)}` })
+        set({ loading: false, error: loadErrorText(error, creating) })
       }
     },
     setSearch: (search) => set({ search }),

@@ -33,7 +33,14 @@ export const CreateZooInputSchema = z.object({
   ownerEmail: EmailSchema,
 });
 export type CreateZooInput = z.infer<typeof CreateZooInputSchema>;
-export type CreateZooResult = { zooId: string; inviteToken: string; expiresAt: string };
+export type CreateZooResult = { zooId: string; inviteToken: string; expiresAt: string; creatorRole: ZooRole };
+
+/**
+ * Whoever creates a zoo (the ZooBroo team) becomes its administrator at once, so the map can be set
+ * up before the zoo's own owner takes over. Visible in "Team" like any member and removable later;
+ * the owner stays the person invited from the zoo.
+ */
+export const ZOO_CREATOR_ROLE: ZooRole = "admin";
 
 export const CreateInviteInputSchema = z.object({
   zooId: ZooIdSchema,

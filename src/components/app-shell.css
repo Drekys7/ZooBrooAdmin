@@ -65,6 +65,12 @@ div.app-sidebar__zoo { cursor: default; }
 .app-topbar__history { display: flex; align-items: center; gap: 2px; padding: 0 4px; border-inline: 1px solid var(--line); }
 .app-topbar .save-state { margin: 0; font-size: 12.5px; white-space: nowrap; }
 .app-topbar .button.publish { min-height: 38px; padding-inline: 14px; border-radius: 10px; box-shadow: none; }
+/* Publishing runs on the server (media, tiles) and may take a while; show that it is working. */
+.app-topbar .button.publish.is-busy { cursor: progress; opacity: 1; }
+.app-topbar .button.publish .spin { animation: publish-spin .9s linear infinite; }
+@keyframes publish-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .app-topbar .button.publish .spin { animation-duration: 2.4s; } }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .app-topbar .button.compact-tool { min-height: 38px; border-color: var(--line); border-radius: 10px; background: #fff; }
 .publish-popover { position: absolute; top: calc(100% - 4px); right: 20px; display: flex; flex-direction: column; gap: 12px; width: 330px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: 0 22px 50px rgba(22, 31, 26, .18); }
 .publish-popover__live { display: flex; justify-content: space-between; gap: 10px; }

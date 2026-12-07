@@ -1,6 +1,6 @@
 import { FactIconManager } from './components/FactIconManager'
 import { ZooProfileDialog, type ZooProfileDraft } from './components/ZooProfileDialog'
-import { ChevronDown, Clock3, Languages, Redo2, Smartphone, SquarePen, Undo2, UploadCloud } from 'lucide-react'
+import { ChevronDown, Clock3, Languages, LoaderCircle, Redo2, Smartphone, SquarePen, Undo2, UploadCloud } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityPanel } from './components/ActivityPanel'
 import { AppSidebar } from './components/AppSidebar'
@@ -42,6 +42,7 @@ function App({ zooId }: { zooId: string }) {
   const zoneMode = section === 'zones'
   const mapSection = section === 'points' || section === 'zones'
   const [publishOpen, setPublishOpen] = useState(false)
+  const [publishing, setPublishing] = useState(false)
   const [zoneSelection, setZoneSelection] = useState<ZoneSelection>({ zoneIds: [], category: null })
   const [zoneFilter, setZoneFilter] = useState<string | null>(null)
   const selectedZoneId = zoneSelection.zoneIds.length === 1 ? zoneSelection.zoneIds[0]! : null
@@ -321,8 +322,10 @@ function App({ zooId }: { zooId: string }) {
   const deleteAsset = (id: string) => void editor.deleteAsset(id).then(() => toast('Ressource gelöscht')).catch((error) => toast(error instanceof Error ? error.message : 'Fehler beim Löschen', 'error'))
 
   const publish = async () => {
+    if (publishing) return
     setPublishOpen(false)
-    try { const version = await editor.publish(); toast(`Version ${version} wurde veröffentlicht`) } catch (error) { toast(error instanceof Error ? error.message : 'Veröffentlichungsfehler', 'error') }
+    setPublishing(true)
+    try { const version = await editor.publish(); toast(`Version ${version} wurde veröffentlicht`) } catch (error) { toast(error instanceof Error ? error.message : 'Veröffentlichungsfehler', 'error') } finally { setPublishing(false) }
   }
 
   if (editor.loading) return <div className="loading-screen"><div className="loading-box"><div className="loading-logo"><img src="/zooweb/icons/paw.png" alt=""/></div><strong>ZooWeb Map Admin</strong><span>Lokales Projekt wird geladen …</span></div></div>
@@ -409,7 +412,10 @@ function App({ zooId }: { zooId: string }) {
         </div>
         <div className={`save-state ${editor.saveStatus}`}><i/><span>{saveLabel}</span></div>
         {mapSection && <button className="button compact-tool" aria-pressed={phonePreviewActive} onClick={() => setPhonePreviewToggle((request) => request + 1)} title={phonePreviewActive ? 'Zurück zum Karteneditor' : 'Karte so zeigen, wie Besucher sie auf dem Handy sehen'}>{phonePreviewActive ? <><SquarePen size={15}/>Editor</> : <><Smartphone size={15}/>Vorschau</>}</button>}
-        <button className="button publish" aria-expanded={publishOpen} aria-haspopup="dialog" onClick={() => setPublishOpen((open) => !open)}><UploadCloud size={16}/>Veröffentlichen<ChevronDown size={12}/></button>
+        {publishing
+          ? <button className="button publish is-busy" disabled aria-busy="true" title="Karte, Medien und Kacheln werden für Besucher vorbereitet. Beim ersten Mal oder nach einer neuen Karte kann das etwas dauern."><LoaderCircle size={16} className="spin" aria-hidden="true"/>Wird veröffentlicht …</button>
+          : <button className="button publish" aria-expanded={publishOpen} aria-haspopup="dialog" onClick={() => setPublishOpen((open) => !open)}><UploadCloud size={16}/>Veröffentlichen<ChevronDown size={12}/></button>}
+        {publishing && <span className="visually-hidden" role="status">Version wird veröffentlicht</span>}
         {publishOpen && <>
           <div className="publish-scrim" onMouseDown={() => setPublishOpen(false)}/>
           <div className="publish-popover" role="dialog" aria-label="Veröffentlichung">

@@ -7,7 +7,9 @@ import {
   PASSWORD_MIN_LENGTH,
   ROLE_LABELS,
   suggestSlug,
+  ZOO_CREATOR_ROLE,
   type ZooMembership,
+  type ZooRole,
 } from '../application'
 import { useSessionStore } from '../store/sessionStore'
 import { CopyLink } from './CopyLink'
@@ -172,6 +174,7 @@ function CreateZooForm({ onCancel }: { onCancel: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [link, setLink] = useState<string | null>(null)
+  const [creatorRole, setCreatorRole] = useState<ZooRole>(ZOO_CREATOR_ROLE)
 
   const changeName = (value: string) => {
     setName(value)
@@ -185,6 +188,7 @@ function CreateZooForm({ onCancel }: { onCancel: () => void }) {
     setBusy(true); setError(null)
     try {
       const result = await zooAdmin.createZoo({ zooId, name, slug, ownerEmail })
+      setCreatorRole(result.creatorRole ?? ZOO_CREATOR_ROLE)
       setLink(inviteLink(window.location.origin, result.inviteToken))
     } catch (reason) {
       setError(errorText(reason, 'Der Zoo konnte nicht angelegt werden.'))
@@ -196,7 +200,7 @@ function CreateZooForm({ onCancel }: { onCancel: () => void }) {
   if (link) {
     return (
       <div className="session-form">
-        <p className="session-message" role="status">Der Zoo „{name}“ wurde angelegt. Senden Sie den Einladungslink an {ownerEmail}.</p>
+        <p className="session-message" role="status">Der Zoo „{name}“ wurde angelegt. Sie sind dort als {ROLE_LABELS[creatorRole]} eingetragen und können ihn sofort einrichten. Senden Sie den Einladungslink an {ownerEmail}, damit der Zoo seine Inhaberin oder seinen Inhaber bekommt.</p>
         <CopyLink link={link} hint={`Der Link ist ${INVITE_VALID_DAYS} Tage gültig und kann nur einmal verwendet werden.`} />
         <button className="button primary session-submit" onClick={() => window.location.reload()}>Fertig</button>
       </div>
