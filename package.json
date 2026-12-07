@@ -16,6 +16,7 @@
     "dev:firebase": "vite --host 127.0.0.1 --port 5175 --mode emulators",
     "emulators": "npm --prefix functions run build && firebase emulators:start --project demo-zoobros",
     "emulators:seed": "node scripts/seed-emulators.mjs",
+    "zoo": "vite-node scripts/zoo-content.ts --",
     "test:firebase": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,storage --project demo-zoobros \"vitest run --config vitest.rules.config.ts\""
   },
   "dependencies": {

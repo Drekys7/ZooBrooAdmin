@@ -89,6 +89,10 @@ Dexie verwaltet drei unabhängige IndexedDB-Tabellen:
 
 Ein Medium darf nur gelöscht werden, wenn es weder von der Karte noch von einer Kategorie, einem Punkt oder einem Fakt verwendet wird. Der JSON-Export des Projekts enthält strukturierte Daten; binäre Medien verbleiben in der lokalen Datenbank.
 
+### Inhaltspakete
+
+`npm run zoo -- export|plan|apply <datei.json> --zoo <zooId>` liest den Entwurf eines Zoos als JSON-Paket oder füllt und ändert ihn damit (Kategorien, Punkte mit Pixelpositionen, Texte, Übersetzungen, Symbole, Fotos, Hintergrundkarte). Format und Ablauf: [docs/CONTENT_PACKS.md](./docs/CONTENT_PACKS.md).
+
 ## Migration zu Firebase
 
 Der Plan für Firestore-Sammlungen, Storage-Pfade, Authentication, Security Rules und die Umschaltung der Repository-Implementierungen ist in [FIREBASE_MIGRATION.md](./FIREBASE_MIGRATION.md) beschrieben.

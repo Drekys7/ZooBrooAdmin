@@ -18,6 +18,6 @@
     "noEmit": true,
     "jsx": "react-jsx"
   },
-  "//": "tests/repositories runs the browser repositories of src against the emulators, so it needs the DOM types.",
-  "include": ["src", "tests/repositories"]
+  "//": "tests/repositories runs the browser repositories of src against the emulators, so it needs the DOM types; scripts/zoo-content.ts uses the same repositories from Node.",
+  "include": ["src", "tests/repositories", "scripts/zoo-content.ts"]
 }
