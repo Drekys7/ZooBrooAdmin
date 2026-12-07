@@ -6,6 +6,9 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc -b && vite build",
+    "build:hosting": "node scripts/check-hosting-env.mjs hosting && tsc -b && vite build --mode hosting",
+    "build:emulators": "tsc -b && vite build --mode emulators",
+    "deploy:admin": "firebase deploy --only hosting:admin",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint .",

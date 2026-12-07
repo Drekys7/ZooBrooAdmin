@@ -8,6 +8,7 @@ tmp/
 .env.*
 !.env.example
 !.env.emulators
+!.env.hosting
 .DS_Store
 .firebase/
 functions/lib/

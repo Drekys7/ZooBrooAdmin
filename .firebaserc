@@ -2,5 +2,17 @@
   "projects": {
     "default": "zoobros-dev",
     "dev": "zoobros-dev"
+  },
+  "targets": {
+    "zoobros-dev": {
+      "hosting": {
+        "admin": ["zoobros-dev-admin"]
+      }
+    },
+    "demo-zoobros": {
+      "hosting": {
+        "admin": ["demo-zoobros-admin"]
+      }
+    }
   }
 }
