@@ -14,6 +14,11 @@ Hoster (z. B. IONOS) oder eine eigene Domain lässt sich später anschließen, o
 1. **Anmelden:** `npx firebase login` (im Ordner ZooBrooAdmin).
 2. **Web-App registrieren:** Firebase-Konsole → Projekteinstellungen → Meine Apps → Web-App hinzufügen.
    `apiKey` und `appId` in `.env.hosting` (oder `.env.hosting.local`) eintragen. Die Werte sind nicht geheim.
+   **API-Schlüssel einschränken** (Google Cloud → APIs & Dienste → Anmeldedaten → „Browser key (auto created by
+   Firebase)“): Websites `https://zoobros-dev-admin.web.app/*`, `https://zoobros-dev-admin.firebaseapp.com/*`,
+   `https://zoobros-dev.firebaseapp.com/*` (später die eigene Domain); APIs: Identity Toolkit, Token Service,
+   Cloud Firestore, Cloud Storage for Firebase, Firebase Installations. Der Schlüssel ist öffentlich (er steht im
+   ausgelieferten JavaScript); GitHubs Secret Scanning meldet ihn trotzdem – Warnung als „False positive“ schließen.
 3. **Anmeldung aktivieren:** Authentication → Anmeldemethode → E-Mail/Passwort.
 4. **Admin-Site anlegen:** `npx firebase hosting:sites:create zoobros-dev-admin`.
    Prüfen: Authentication → Einstellungen → Autorisierte Domains enthält `zoobros-dev-admin.web.app` (sonst hinzufügen).
