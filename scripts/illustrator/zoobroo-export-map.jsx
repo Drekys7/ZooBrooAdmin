@@ -9,8 +9,16 @@
 //      the art, not the artboard) to <name>-zoobroo/basemap.png.
 //   3. Exports the walkway object (default name "Weg") as polygon rings in normalized
 //      image coordinates 0..1 (wege.json) and as a preview SVG over the PNG (wege.svg).
-//   4. Writes zoobroo-export.json with the bounds and settings, then restores the layer
+//   4. Renders the full map with all layers to reference.png (same crop and scale).
+//   5. Writes markers.json: position, type, name, symbol and text of every object on the
+//      chosen marker layers (icons, labels, animal drawings), in pixels of basemap.png,
+//      so content packs can place points exactly (docs/CONTENT_PACKS.md).
+//   6. Writes zoobroo-export.json with the bounds and settings, then restores the layer
 //      visibility. The .ai file is never saved by this script.
+//
+// Without dialog (automation): set $.global.ZOOBROO_EXPORT = { include: [layer names],
+// markerLayers: [layer names], width, margin, pathName, transparent } before running the
+// script. Then nothing is shown and the report goes into zoobroo-export.json.
 //
 // ExtendScript is ES3: no let/const, no JSON object, no Array.prototype.map etc.
 // Non-ASCII text is written as \u escapes so the file encoding does not matter.
@@ -28,8 +36,12 @@
   // Layers whose names match are unchecked by default: legend, opening hours, icons, labels.
   // The ZooBroo apps draw these themselves.
   var EXCLUDE_BY_DEFAULT = /^(legende|legend|öffnungszeit|oeffnungszeit|icons?\b|piktogramm|beschriftung|div\.?\s*beschriftung|text|labels?\b)/i;
+  // Layers whose objects mark places: icons, labels and the animal drawings.
+  var MARKERS_BY_DEFAULT = /^(icons?\b|piktogramm|beschriftung|div\.?\s*beschriftung|tiere|animals?\b|labels?\b)/i;
+  var preset = $.global.ZOOBROO_EXPORT;
+  var quiet = Boolean(preset);
 
-  var settings = showDialog(doc);
+  var settings = preset ? settingsFromPreset(doc, preset) : showDialog(doc);
   if (!settings) return;
 
   var outFolder = outputFolder(doc);
@@ -73,6 +85,12 @@
     doc.imageCapture(pngFile, clip, options);
     report.push("basemap.png  " + pixelWidth + " × " + pixelHeight + " px");
 
+    // The full map as printed (icons and labels visible), same crop and scale: shows what each
+    // marker is, e.g. for a contact sheet (npm run zoo:geo -- sheet).
+    for (i = 0; i < doc.layers.length; i++) doc.layers[i].visible = true;
+    doc.imageCapture(new File(outFolder.fsName + "/reference.png"), clip, options);
+    report.push("reference.png  Gesamtansicht mit Symbolen und Beschriftungen");
+
     var paths = null;
     if (settings.pathName) {
       var item = findItemByName(doc, settings.pathName);
@@ -93,6 +111,18 @@
       }
     }
 
+    var markerList = [];
+    for (i = 0; i < doc.layers.length; i++) {
+      if (settings.markers[i]) collectMarkers(doc.layers[i], doc.layers[i].name, clip, pixelWidth, pixelHeight, markerList);
+    }
+    writeText(new File(outFolder.fsName + "/markers.json"), toJson({
+      kind: "zoobroo-markers",
+      source: doc.name,
+      image: { file: "basemap.png", width: pixelWidth, height: pixelHeight },
+      markers: markerList
+    }));
+    report.push("markers.json  " + markerList.length + " Objekte");
+
     var included = [];
     var excluded = [];
     for (i = 0; i < doc.layers.length; i++) (settings.include[i] ? included : excluded).push(doc.layers[i].name);
@@ -104,9 +134,12 @@
       boundsPt: [round(clip[0], 3), round(clip[1], 3), round(clip[2], 3), round(clip[3], 3)],
       marginPx: settings.margin,
       layers: { included: included, excluded: excluded },
-      paths: paths ? { name: settings.pathName, file: "wege.json", preview: "wege.svg" } : null
+      paths: paths ? { name: settings.pathName, file: "wege.json", preview: "wege.svg" } : null,
+      markers: { file: "markers.json", count: markerList.length },
+      report: report
     }));
   } catch (error) {
+    if (quiet) throw error;
     alert("Export fehlgeschlagen:\n" + error.message + (error.line ? " (Zeile " + error.line + ")" : ""));
     return;
   } finally {
@@ -116,7 +149,7 @@
     app.coordinateSystem = savedCoordinateSystem;
   }
 
-  alert("ZooBroo-Export fertig:\n" + outFolder.fsName + "\n\n" + report.join("\n"));
+  if (!quiet) alert("ZooBroo-Export fertig:\n" + outFolder.fsName + "\n\n" + report.join("\n"));
 
   // ---------------------------------------------------------------- dialog
 
@@ -134,6 +167,16 @@
       var box = layerPanel.add("checkbox", undefined, layer.name);
       box.value = layer.visible && !EXCLUDE_BY_DEFAULT.test(layer.name);
       boxes.push(box);
+    }
+
+    var markerPanel = dialog.add("panel", undefined, "Positionen exportieren (markers.json)");
+    markerPanel.orientation = "column";
+    markerPanel.alignChildren = "left";
+    var markerBoxes = [];
+    for (var q = 0; q < document.layers.length; q++) {
+      var markerBox = markerPanel.add("checkbox", undefined, document.layers[q].name);
+      markerBox.value = MARKERS_BY_DEFAULT.test(document.layers[q].name);
+      markerBoxes.push(markerBox);
     }
 
     var optionPanel = dialog.add("panel", undefined, "Ausgabe");
@@ -171,13 +214,41 @@
       return null;
     }
 
+    var markers = [];
+    for (var r = 0; r < markerBoxes.length; r++) markers.push(markerBoxes[r].value);
+
     return {
       include: include,
+      markers: markers,
       width: width,
       margin: margin,
       pathName: trim(pathInput.text),
       transparent: transparentBox.value
     };
+  }
+
+  // Settings for automation: layer names instead of check boxes.
+  function settingsFromPreset(document, value) {
+    var include = [];
+    var markers = [];
+    for (var n = 0; n < document.layers.length; n++) {
+      var name = document.layers[n].name;
+      include.push(value.include ? contains(value.include, name) : document.layers[n].visible && !EXCLUDE_BY_DEFAULT.test(name));
+      markers.push(value.markerLayers ? contains(value.markerLayers, name) : MARKERS_BY_DEFAULT.test(name));
+    }
+    return {
+      include: include,
+      markers: markers,
+      width: value.width || 8000,
+      margin: value.margin === undefined ? 32 : value.margin,
+      pathName: value.pathName === undefined ? "Weg" : value.pathName,
+      transparent: Boolean(value.transparent)
+    };
+  }
+
+  function contains(list, value) {
+    for (var n = 0; n < list.length; n++) if (list[n] === value) return true;
+    return false;
   }
 
   function labeledInput(parent, label, value) {
@@ -257,6 +328,60 @@
       Math.max(a[2], b[2]),
       up ? Math.min(a[3], b[3]) : Math.max(a[3], b[3])
     ];
+  }
+
+  // ---------------------------------------------------------------- marker positions
+
+  // One entry per top-level object of the layer (and its sublayers); groups report the text
+  // they contain, symbols their symbol name, placed images their file name.
+  function collectMarkers(layer, layerName, bounds, width, height, out) {
+    var n;
+    for (n = 0; n < layer.pageItems.length; n++) {
+      var item = layer.pageItems[n];
+      if (item.hidden) continue;
+      var box = item.visibleBounds;
+      var left = toPixelX(box[0], bounds, width);
+      var right = toPixelX(box[2], bounds, width);
+      var top = toPixelY(box[1], bounds, height);
+      var bottom = toPixelY(box[3], bounds, height);
+      var entry = {
+        layer: layerName,
+        type: item.typename,
+        x: round((left + right) / 2, 1),
+        y: round((top + bottom) / 2, 1),
+        bounds: [round(Math.min(left, right), 1), round(Math.min(top, bottom), 1), round(Math.max(left, right), 1), round(Math.max(top, bottom), 1)]
+      };
+      if (item.name) entry.name = item.name;
+      if (item.typename === "SymbolItem") {
+        try { entry.symbol = item.symbol.name; } catch (ignored) {}
+      }
+      if (item.typename === "PlacedItem") {
+        try { entry.file = item.file.name; } catch (ignored) {}
+      }
+      var text = textOf(item);
+      if (text) entry.text = text;
+      out.push(entry);
+    }
+    for (n = 0; n < layer.layers.length; n++) collectMarkers(layer.layers[n], layerName + " / " + layer.layers[n].name, bounds, width, height, out);
+  }
+
+  function textOf(item) {
+    if (item.typename === "TextFrame") return trim(String(item.contents).replace(/[\r\n\u0003]+/g, " "));
+    if (item.typename !== "GroupItem") return "";
+    var parts = [];
+    for (var n = 0; n < item.pageItems.length; n++) {
+      var part = textOf(item.pageItems[n]);
+      if (part) parts.push(part);
+    }
+    return parts.join(" ");
+  }
+
+  function toPixelX(value, bounds, width) {
+    return (value - bounds[0]) / (bounds[2] - bounds[0]) * width;
+  }
+
+  function toPixelY(value, bounds, height) {
+    return (value - bounds[1]) / (bounds[3] - bounds[1]) * height;
   }
 
   // ---------------------------------------------------------------- walkway geometry

@@ -73,6 +73,49 @@ Texte ohne `translations` gehören zur Hauptsprache der Karte (meist `de`). `tra
 - Pfad relativ zur Paketdatei: wird hochgeladen (PNG, JPEG, WebP, GIF, SVG).
 - `asset:<id>`: eine Datei, die schon im Zoo liegt (so stehen sie im Export).
 
+## Exakte Positionen
+
+### Aus Adobe Illustrator (bevorzugt)
+
+`scripts/illustrator/zoobroo-export-map.jsx` (Datei → Skripte → Anderes Skript) schreibt neben die `.ai`-Datei einen Ordner `<name>-zoobroo/`:
+
+- `basemap.png`: Hintergrundkarte ohne Symbole und Beschriftungen (für den Editor),
+- `reference.png`: dieselbe Karte mit allen Ebenen, gleicher Ausschnitt und Maßstab,
+- `markers.json`: jedes Objekt der Positionsebenen (Symbole, Beschriftungen, Tierzeichnungen) mit Ebene, Typ, Name, Symbolname, Text, Mittelpunkt `x`/`y` und `bounds` in Pixeln von `basemap.png`,
+- `wege.json`/`wege.svg`: Wegeflächen.
+
+Die Pixel aus `markers.json` passen direkt in ein Paket mit `"reference": { "width": …, "height": … }` aus `markers.json` → `image`. Ohne Dialog (Automatisierung): vor dem Skript `$.global.ZOOBROO_EXPORT = { pathName: "Weg" }` setzen (optional `include`, `markerLayers`, `width`, `margin`, `transparent`).
+
+### Prüfwerkzeuge (offline, ohne Anmeldung)
+
+```bash
+# Kontaktbogen: jedes Objekt als nummeriertes Vorschaubild, um es zu erkennen (#12 = WC, #40 = Giraffe …)
+npm run zoo:geo -- sheet markers.json --image reference.png --out bogen.png [--layer "Icons WC etc."] [--size 140] [--columns 8]
+
+# Vorschau: Positionen eines Pakets oder von markers.json über der Karte; --crop zoomt (Pixel der Karte)
+npm run zoo:geo -- preview paket.json --background basemap.png --out vorschau.png [--crop 2000,300,1800,1200] [--width 1600] [--labels key|title|none]
+
+# Ausrichten: Positionen aus einem anderen Bild (Lageplan) über Passpunkte auf die Hintergrundkarte umrechnen
+npm run zoo:geo -- align paket.json --control passpunkte.json --out paket-ausgerichtet.json
+```
+
+`passpunkte.json`: mindestens drei gut erkennbare Punkte (Gebäudeecken, Wegkreuzungen) aus verschiedenen Ecken der Karte, jeweils im Quell- und im Zielbild:
+
+```json
+{ "target": { "width": 8000, "height": 4778 },
+  "pairs": [ { "label": "Haupteingang", "from": { "x": 812, "y": 1440 }, "to": { "x": 2650, "y": 4402 } }, … ] }
+```
+
+`align` gibt die Abweichung je Passpunkt aus; über etwa 15 px stimmt meist ein Passpunkt nicht.
+
+### Ablauf für eine KI
+
+1. Illustrator-Export erzeugen (oder bei reinen Bildern Passpunkte bestimmen).
+2. `sheet` je Positionsebene erzeugen und die Bilder ansehen: Nummer → Bedeutung (Symbolart, Tierart, Beschriftung).
+3. Paket schreiben: Kategorien, Punkte mit `position` aus `markers.json` (Pixel, `reference` = Bildgröße), Texte; Symbole und Fotos als Dateien.
+4. `preview` (ganze Karte und Ausschnitte mit `--crop`) ansehen und Positionen korrigieren.
+5. `npm run zoo -- plan`, dann `apply`; im Editor prüfen und veröffentlichen.
+
 ### Noch nicht im Paket
 
 Gruppen (mehrere Tiere an einem Punkt), Zonen, Veranstaltungen, Zooprofil, Kartendarstellung. Diese bleiben im Editor.

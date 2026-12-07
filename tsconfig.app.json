@@ -19,5 +19,5 @@
     "jsx": "react-jsx"
   },
   "//": "tests/repositories runs the browser repositories of src against the emulators, so it needs the DOM types; scripts/zoo-content.ts uses the same repositories from Node.",
-  "include": ["src", "tests/repositories", "scripts/zoo-content.ts"]
+  "include": ["src", "tests/repositories", "scripts/zoo-content.ts", "scripts/zoo-geometry.ts"]
 }

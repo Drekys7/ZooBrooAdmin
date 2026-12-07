@@ -17,6 +17,7 @@
     "emulators": "npm --prefix functions run build && firebase emulators:start --project demo-zoobros",
     "emulators:seed": "node scripts/seed-emulators.mjs",
     "zoo": "vite-node scripts/zoo-content.ts --",
+    "zoo:geo": "vite-node scripts/zoo-geometry.ts --",
     "test:firebase": "npm --prefix functions run build && firebase emulators:exec --only auth,firestore,storage --project demo-zoobros \"vitest run --config vitest.rules.config.ts\""
   },
   "dependencies": {
@@ -47,6 +48,7 @@
     "firebase-tools": "^15.38.1",
     "globals": "^15.14.0",
     "jsdom": "^25.0.1",
+    "sharp": "^0.35.6",
     "typescript": "~5.7.2",
     "typescript-eslint": "^8.19.1",
     "vite": "^6.0.5",

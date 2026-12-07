@@ -1,6 +1,7 @@
 export * from "./autosave";
 export * from "./commands";
 export * from "./content-pack";
+export * from "./map-alignment";
 export * from "./history";
 export * from "./publishing";
 export * from "./repositories";
