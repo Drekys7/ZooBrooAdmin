@@ -63,13 +63,15 @@ function solve3(matrix: number[][], vector: number[]): number[] | undefined {
  */
 export function transformContentPack(pack: ContentPack, transform: AffineTransform, target: { width: number; height: number }): ContentPack {
   const round = (value: number) => Math.round(value * 10) / 10;
+  const move = <T extends { position?: { x: number; y: number } | { normalized: { x: number; y: number } } }>(entry: T): T => {
+    if (!entry.position || "normalized" in entry.position) return entry;
+    const mapped = applyAffine(transform, entry.position);
+    return { ...entry, position: { x: round(mapped.x), y: round(mapped.y) } };
+  };
   return {
     ...pack,
     reference: { width: target.width, height: target.height },
-    items: pack.items?.map((item) => {
-      if (!item.position || "normalized" in item.position) return item;
-      const mapped = applyAffine(transform, item.position);
-      return { ...item, position: { x: round(mapped.x), y: round(mapped.y) } };
-    }),
+    items: pack.items?.map(move),
+    ...(pack.zones ? { zones: pack.zones.map(move) } : {}),
   };
 }

@@ -38,6 +38,7 @@ describe('map alignment', () => {
         { key: 'kiosk', position: { normalized: { x: 0.5, y: 0.5 } } },
         { key: 'text-only', title: 'Neu' },
       ],
+      zones: [{ key: 'savanne', title: 'Savanne', position: { x: 2000, y: 1000 } }],
     }
     const shifted = transformContentPack(pack, { a: 2, b: 0, c: 10, d: 0, e: 2, f: 20 }, { width: 8000, height: 6000 })
     expect(shifted.reference).toEqual({ width: 8000, height: 6000 })
@@ -46,5 +47,6 @@ describe('map alignment', () => {
       { key: 'kiosk', position: { normalized: { x: 0.5, y: 0.5 } } },
       { key: 'text-only', title: 'Neu' },
     ])
+    expect(shifted.zones).toEqual([{ key: 'savanne', title: 'Savanne', position: { x: 4010, y: 2020 } }])
   })
 })

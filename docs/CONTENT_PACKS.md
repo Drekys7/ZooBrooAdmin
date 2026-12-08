@@ -1,6 +1,6 @@
 # Inhaltspakete: Zoo-Karten per Datei füllen
 
-Ein Inhaltspaket ist eine JSON-Datei, die den **Entwurf** eines Zoos in einem Schritt füllt oder ändert: Hintergrundkarte, Kategorien, Punkte, Texte, Übersetzungen, Symbole und Fotos. Gedacht für Menschen und für KI-Werkzeuge (z. B. Claude Code), die aus Vorlagen (Lageplan, Symbolordner, Texte) eine interaktive Karte bauen.
+Ein Inhaltspaket ist eine JSON-Datei, die den **Entwurf** eines Zoos in einem Schritt füllt oder ändert: Hintergrundkarte, Kategorien, Punkte, Zonen (Bereichsnamen), Texte, Übersetzungen, Symbole und Fotos. Gedacht für Menschen und für KI-Werkzeuge (z. B. Claude Code), die aus Vorlagen (Lageplan, Symbolordner, Texte) eine interaktive Karte bauen.
 
 - Einträge werden über ihren `key` gefunden. Derselbe Key bedeutet dasselbe Objekt: ein Paket erneut anzuwenden ändert nur, was sich unterscheidet, und legt nichts doppelt an.
 - Es ändern sich nur Felder, die im Paket stehen. Gelöscht wird nur, was unter `remove` steht.
@@ -47,7 +47,16 @@ Empfohlener Ablauf: `export` → Paket bearbeiten oder neu schreiben → `plan` 
       "facts": [{ "label": "Herkunft", "value": "Europa", "translations": { "en": { "label": "Origin", "value": "Europe" } } }],
       "translations": { "en": { "title": "Wolf", "description": "Pack in the northern forest." } } }
   ],
-  "remove": { "items": ["alter-kiosk"], "categories": [] }
+  "zoneSettings": { "enabled": true, "threshold": 1 },
+  "zoneCategories": [
+    { "key": "themenwelten", "name": "Themenwelten", "hideAtZoom": 1.4,
+      "appearance": { "textColor": "#FFFFFF", "backgroundColor": "#2F5D46" } }
+  ],
+  "zones": [
+    { "key": "afrika", "title": "Afrika-Savanne", "category": "themenwelten", "position": { "x": 4100, "y": 3100 },
+      "translations": { "en": { "title": "African savannah" } } }
+  ],
+  "remove": { "items": ["alter-kiosk"], "categories": [], "zones": [], "zoneCategories": [] }
 }
 ```
 
@@ -68,6 +77,19 @@ Unbekannte Felder werden abgelehnt (Tippfehler fallen sofort auf).
 `key` (Pflicht), für neue Punkte zusätzlich `category`, `title`, `position`. Optional: `subtitle` (nicht bei Tieren), `description`, `icon` (eigenes Symbol; `null` entfernt es), `images` (ersetzt die Galerie, erstes Bild = Titelbild), `facts` (ersetzt alle Fakten; je Fakt `label`, `value`, optional `key`, `icon`, `translations`), `visible`, `markerOverrides`, `translations`.
 
 Texte ohne `translations` gehören zur Hauptsprache der Karte (meist `de`). `translations` ergänzt weitere Sprachen; vorhandene Übersetzungen anderer Sprachen bleiben erhalten.
+
+### Zonen (`zoneSettings`, `zoneCategories[]`, `zones[]`)
+
+Zonen sind Bereichsnamen auf der Karte (Themenwelten, Areale). Besucher sehen sie in der Gesamtansicht; beim Hineinzoomen verschwinden sie und die Punkte erscheinen.
+
+- `zoneSettings`: `enabled` (Zonen überhaupt zeigen), `threshold` (gemeinsamer Umschaltpunkt, 1 = Gesamtansicht).
+- `zoneCategories[]`: `key` (Pflicht), für neue zusätzlich `name`. Optional `visible`, `hideAtZoom` (bis zu welcher Zoomstufe die Zonen der Kategorie sichtbar sind; `null` = gemeinsamer Umschaltpunkt), `appearance`.
+- `zones[]`: `key` (Pflicht), für neue zusätzlich `title` und `position` (Mitte des Namens, wie bei Punkten). Optional `category` (Key einer Zonenkategorie; `null` nimmt die Zone aus ihrer Kategorie), `visible`, `appearance`, `translations` (`{ "en": { "title": "…" } }`).
+- `appearance`: `textColor`, `backgroundColor`, `borderColor` (`#RRGGBB`), `fontSize` (10–72). Ersetzt die bisherige eigene Darstellung ganz; `null` entfernt sie. Schrift und übrige Darstellung aller Zonen bleiben im Editor („Alle Zonen“).
+- `remove.zones`, `remove.zoneCategories`: Zonen der gelöschten Kategorie bleiben erhalten, ohne Kategorie (wie im Editor).
+- **Reihenfolge = Priorität:** Zonennamen behalten auf dem Bildschirm ihre Größe. Würden sich zwei Namen überdecken (auf dem Handy in der Gesamtansicht häufig), zeigt die Karte den früheren und blendet den anderen aus, bis beim Hineinzoomen Platz ist. Große Themenwelten daher zuerst, kleine Orte zuletzt. Neue Zonen werden hinten angefügt; vorhandene behalten ihren Platz.
+
+**Wichtig:** Sobald es sichtbare Zonen gibt, erscheinen Punkte einer Kategorie **ohne** `showAtZoom` erst nach dem gemeinsamen Umschaltpunkt. Kategorien, die schon in der Gesamtansicht sichtbar sein sollen (z. B. Gastronomie, Eingänge), bekommen daher `"showAtZoom": 0.1`.
 
 ### Dateien
 
@@ -96,6 +118,8 @@ $ai.DoJavaScript('$.global.ZOOBROO_EXPORT = { include: ["Wasser", "Flächen"], o
 ```
 
 Beschriftungen, deren Text außerhalb der Karte steht (mit Hinweislinie), markieren nicht den Ort selbst: die Position am Ziel der Linie bzw. am Symbol daneben ablesen (`reference.png`).
+
+Bereichsnamen (z. B. Ebene „Beschriftungen Areale“) werden zu Zonen: Text aus `markers.json` → `title` (Schreibweise aus `reference.png` übernehmen, Zeilenumbrüche entfernen), Mittelpunkt → `position`. Die Ebene gehört dann nicht in `basemap.png`.
 
 ### Prüfwerkzeuge (offline, ohne Anmeldung)
 
@@ -129,4 +153,4 @@ npm run zoo:geo -- align paket.json --control passpunkte.json --out paket-ausger
 
 ### Noch nicht im Paket
 
-Gruppen (mehrere Tiere an einem Punkt), Zonen, Veranstaltungen, Zooprofil, Kartendarstellung. Diese bleiben im Editor.
+Gruppen (mehrere Tiere an einem Punkt), Veranstaltungen, Zooprofil, Kartendarstellung (auch Schrift und gemeinsame Darstellung der Zonen). Diese bleiben im Editor.

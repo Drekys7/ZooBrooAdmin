@@ -89,11 +89,75 @@ describe('content pack', () => {
     expect(project.items[0]?.position).toEqual({ x: 0.5, y: 0.25 })
   })
 
+  const zonePack = {
+    format: 'zoobroo-content-pack',
+    version: 1,
+    zoneSettings: { threshold: 1.2 },
+    zoneCategories: [{ key: 'areas', name: 'Themenwelten', hideAtZoom: 1.4, appearance: { textColor: '#FFFFFF', backgroundColor: '#2F5D46' } }],
+    zones: [
+      { key: 'savanne', title: 'Savanne', category: 'areas', position: { x: 1000, y: 500 }, translations: { en: { title: 'Savannah' } } },
+      { key: 'aquarium', title: 'Aquarium', position: { normalized: { x: 0.1, y: 0.2 } }, appearance: { fontSize: 16 } },
+    ],
+  }
+
+  it('creates zone categories and zones with pixel positions and translations', () => {
+    const { project, changes } = applyContentPack(base, zonePack, options)
+    expect(changes.map((change) => `${change.entity}:${change.key}:${change.action}`)).toEqual(['zoneSettings:zones:update', 'zoneCategory:areas:create', 'zone:savanne:create', 'zone:aquarium:create'])
+    const zones = project.mapSettings.zones!
+    expect(zones).toMatchObject({ enabled: true, threshold: 1.2, categories: [{ id: 'areas', name: 'Themenwelten', visible: true, hideAtZoom: 1.4, appearance: { textColor: '#FFFFFF', backgroundColor: '#2F5D46' } }] })
+    expect(zones.labels[0]).toMatchObject({ id: 'savanne', title: 'Savanne', categoryId: 'areas', position: { x: 0.5, y: 0.5 }, translations: { en: 'Savannah' }, visible: true })
+    expect(zones.labels[1]).toMatchObject({ id: 'aquarium', position: { x: 0.1, y: 0.2 }, appearanceOverride: { fontSize: 16 } })
+    expect(zones.labels[1]).not.toHaveProperty('categoryId')
+    expect(zones.appearance).toBeDefined()
+    expect(MapProjectSchema.safeParse(project).success).toBe(true)
+    expect(describeContentPackChanges(changes)).toContain('2 × Zone neu')
+  })
+
+  it('leaves zones unchanged when the same pack is applied again', () => {
+    const first = applyContentPack(base, zonePack, options).project
+    const again = applyContentPack(first, zonePack, { ...options, now: '2026-12-08T10:00:00.000Z' })
+    expect(again.changes.every((change) => change.action === 'unchanged')).toBe(true)
+    expect(again.project).toBe(first)
+  })
+
+  it('changes and removes zones explicitly', () => {
+    const first = applyContentPack(base, zonePack, options).project
+    const { project, changes } = applyContentPack(first, {
+      format: 'zoobroo-content-pack', version: 1,
+      zoneCategories: [{ key: 'areas', hideAtZoom: null, appearance: null }],
+      zones: [{ key: 'savanne', title: 'Große Savanne', category: null }],
+      remove: { zones: ['aquarium'] },
+    }, options)
+    expect(changes).toEqual([
+      { entity: 'zone', key: 'aquarium', action: 'remove' },
+      { entity: 'zoneCategory', key: 'areas', action: 'update', fields: ['appearance', 'hideAtZoom'] },
+      { entity: 'zone', key: 'savanne', action: 'update', fields: ['categoryId', 'title'] },
+    ])
+    expect(project.mapSettings.zones?.labels.map((zone) => zone.id)).toEqual(['savanne'])
+    expect(project.mapSettings.zones?.labels[0]).toMatchObject({ title: 'Große Savanne', translations: { en: 'Savannah' } })
+    const withoutCategory = applyContentPack(first, { format: 'zoobroo-content-pack', version: 1, remove: { zoneCategories: ['areas'] } }, options).project
+    expect(withoutCategory.mapSettings.zones?.categories).toEqual([])
+    expect(withoutCategory.mapSettings.zones?.labels[0]).not.toHaveProperty('categoryId')
+  })
+
+  it('names the zone that does not fit', () => {
+    const run = (zones: unknown[], extra: Record<string, unknown> = {}) => () => applyContentPack(base, { format: 'zoobroo-content-pack', version: 1, zones, ...extra }, options)
+    expect(run([{ key: 'a', title: 'A' }])).toThrow('Zone „a“: Neue Zonen brauchen')
+    expect(run([{ key: 'a', title: 'A', position: { x: 5000, y: 10 } }])).toThrow('Zone „a“: Position 5000, 10 liegt außerhalb')
+    expect(run([{ key: 'a', title: 'A', category: 'nope', position: { x: 10, y: 10 } }])).toThrow('unbekannte Zonenkategorie „nope“')
+    expect(run([{ key: 'a', title: 'A', position: { x: 10, y: 10 }, appearance: { fontSize: 200 } }])).toThrow()
+    expect(run([{ key: 'a', title: 'A', position: { x: 10, y: 10 } }, { key: 'a', title: 'B', position: { x: 10, y: 10 } }])).toThrow('Doppelter key „a“')
+    expect(run([], { zoneCategories: [{ key: 'areas' }] })).toThrow('Zonenkategorie „areas“: Neue Zonenkategorien brauchen')
+    expect(run([], { remove: { zones: ['missing'] } })).toThrow('Zu löschende Zone „missing“ existiert nicht')
+  })
+
   it('exports the draft as a pack that applies without changes', () => {
-    const filled = applyContentPack(base, pack, options).project
+    const filled = applyContentPack(applyContentPack(base, pack, options).project, zonePack, options).project
     const exported = exportContentPack(filled)
     expect(exported.reference).toEqual({ width: 2000, height: 1000 })
     expect(exported.items?.find((item) => item.key === 'wolf')).toMatchObject({ position: { x: 500, y: 250 }, icon: 'asset:file:icons/wolf.png' })
+    expect(exported.zones?.find((zone) => zone.key === 'savanne')).toEqual({ key: 'savanne', title: 'Savanne', category: 'areas', position: { x: 1000, y: 500 }, visible: true, translations: { en: { title: 'Savannah' } } })
+    expect(exported.zoneCategories).toEqual([{ key: 'areas', name: 'Themenwelten', visible: true, hideAtZoom: 1.4, appearance: { textColor: '#FFFFFF', backgroundColor: '#2F5D46' } }])
     const assets = [...options.assets, ...['icons/wolf.png', 'photos/wolf-1.jpg', 'photos/wolf-2.jpg'].map((ref) => ({ id: `file:${ref}`, kind: 'image' as const }))]
     const again = applyContentPack(filled, exported, { ...options, assets })
     expect(again.changes.filter((change) => change.action !== 'unchanged')).toEqual([])

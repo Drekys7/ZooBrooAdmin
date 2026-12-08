@@ -11,7 +11,8 @@ import {
   type MapItem,
   type MapProject,
 } from "../domain";
-import { createCategory, createItem, deleteCategory, deleteItem, setBackground, updateCategory, updateItem } from "./commands";
+import { DEFAULT_ZONES, EditorZoneSchema, ZoneAppearanceOverrideSchema, ZoneCategorySchema, type Zone, type ZoneCategory, type ZoneSettings } from "../domain/zones";
+import { createCategory, createItem, deleteCategory, deleteItem, setBackground, updateCategory, updateItem, updateMapSettings } from "./commands";
 
 /**
  * Content pack: a JSON file that fills or changes a zoo's draft in one step, written by people or
@@ -82,6 +83,30 @@ const PackItemSchema = z.object({
   translations: z.record(LocaleCodeSchema, z.object({ title: z.string(), subtitle: z.string(), description: z.string() }).partial().strict()).optional(),
 }).strict();
 
+const ZoomSchema = z.number().finite().min(0.1).max(4);
+/** Colours and font size of zone labels; replaces the whole earlier change, null removes it. */
+const PackZoneAppearanceSchema = ZoneAppearanceOverrideSchema.strict().nullable().optional();
+
+const PackZoneCategorySchema = z.object({
+  key: KeySchema,
+  name: z.string().trim().min(1).max(80).optional(),
+  visible: z.boolean().optional(),
+  /** Zoom (1 = whole map) up to which the zones of this category are shown; null = shared switch. */
+  hideAtZoom: ZoomSchema.nullable().optional(),
+  appearance: PackZoneAppearanceSchema,
+}).strict();
+
+const PackZoneSchema = z.object({
+  key: KeySchema,
+  title: z.string().trim().min(1).max(160).optional(),
+  /** Zone category key; null takes the zone out of its category. */
+  category: KeySchema.nullable().optional(),
+  position: PositionSchema.optional(),
+  visible: z.boolean().optional(),
+  appearance: PackZoneAppearanceSchema,
+  translations: z.record(LocaleCodeSchema, z.object({ title: z.string().max(160) }).strict()).optional(),
+}).strict();
+
 export const ContentPackSchema = z.object({
   format: z.literal(CONTENT_PACK_FORMAT),
   version: z.literal(1),
@@ -90,9 +115,18 @@ export const ContentPackSchema = z.object({
   background: z.object({ file: FileRefSchema }).strict().optional(),
   categories: z.array(PackCategorySchema).optional(),
   items: z.array(PackItemSchema).optional(),
-  remove: z.object({ items: z.array(KeySchema).optional(), categories: z.array(KeySchema).optional() }).strict().optional(),
+  /** Area labels: shared switch, categories, zones. */
+  zoneSettings: z.object({ enabled: z.boolean().optional(), threshold: ZoomSchema.optional() }).strict().optional(),
+  zoneCategories: z.array(PackZoneCategorySchema).optional(),
+  zones: z.array(PackZoneSchema).optional(),
+  remove: z.object({
+    items: z.array(KeySchema).optional(),
+    categories: z.array(KeySchema).optional(),
+    zones: z.array(KeySchema).optional(),
+    zoneCategories: z.array(KeySchema).optional(),
+  }).strict().optional(),
 }).strict().superRefine((pack, context) => {
-  for (const [name, entries] of [["categories", pack.categories], ["items", pack.items]] as const) {
+  for (const [name, entries] of [["categories", pack.categories], ["items", pack.items], ["zoneCategories", pack.zoneCategories], ["zones", pack.zones]] as const) {
     const seen = new Set<string>();
     for (const [index, entry] of (entries ?? []).entries()) {
       if (seen.has(entry.key)) context.addIssue({ code: z.ZodIssueCode.custom, message: `Doppelter key „${entry.key}“`, path: [name, index, "key"] });
@@ -121,7 +155,7 @@ export function contentPackFiles(pack: ContentPack): ContentPackFileUse[] {
 }
 
 export type ContentPackChange = {
-  entity: "background" | "category" | "item";
+  entity: "background" | "category" | "item" | "zoneSettings" | "zoneCategory" | "zone";
   key: string;
   action: "create" | "update" | "unchanged" | "remove";
   /** Changed fields of an update. */
@@ -169,12 +203,12 @@ export function applyContentPack(projectValue: MapProject, packValue: unknown, o
   }
 
   const reference = pack.reference ?? (project.backgroundWidth && project.backgroundHeight ? { width: project.backgroundWidth, height: project.backgroundHeight } : undefined);
-  const toNormalized = (key: string, position: z.infer<typeof PositionSchema>) => {
+  const toNormalized = (key: string, position: z.infer<typeof PositionSchema>, what = "Punkt") => {
     if ("normalized" in position) return position.normalized;
-    if (!reference) throw new Error(`Punkt „${key}“: Pixelposition ohne Bezugsgröße. Bitte „reference“ angeben oder zuerst eine Hintergrundkarte setzen.`);
+    if (!reference) throw new Error(`${what} „${key}“: Pixelposition ohne Bezugsgröße. Bitte „reference“ angeben oder zuerst eine Hintergrundkarte setzen.`);
     const normalized = { x: position.x / reference.width, y: position.y / reference.height };
     if (normalized.x < 0 || normalized.x > 1 || normalized.y < 0 || normalized.y > 1) {
-      throw new Error(`Punkt „${key}“: Position ${position.x}, ${position.y} liegt außerhalb der Bezugsgröße ${reference.width} × ${reference.height}.`);
+      throw new Error(`${what} „${key}“: Position ${position.x}, ${position.y} liegt außerhalb der Bezugsgröße ${reference.width} × ${reference.height}.`);
     }
     return normalized;
   };
@@ -261,7 +295,103 @@ export function applyContentPack(projectValue: MapProject, packValue: unknown, o
     changes.push({ entity: "item", key, action: fields.length ? "update" : "unchanged", ...(fields.length ? { fields } : {}) });
   }
 
+  if (pack.zoneSettings || pack.zoneCategories || pack.zones || pack.remove?.zones || pack.remove?.zoneCategories) {
+    project = applyZones(project, pack, now, changes, (key, position) => toNormalized(key, position, "Zone"));
+  }
+
   return { project, changes };
+}
+
+/** Zone part of a pack: one map settings change, validated like the zone editor's. */
+function applyZones(
+  project: MapProject,
+  pack: ContentPack,
+  now: string,
+  changes: ContentPackChange[],
+  toNormalized: (key: string, position: z.infer<typeof PositionSchema>) => { x: number; y: number },
+): MapProject {
+  const before = project.mapSettings.zones;
+  const firstChange = changes.length;
+  let categories: ZoneCategory[] = [...(before?.categories ?? [])];
+  let labels: Zone[] = [...(before?.labels ?? [])];
+  let shared = { enabled: before?.enabled ?? DEFAULT_ZONES.enabled, threshold: before?.threshold ?? DEFAULT_ZONES.threshold };
+  const record = (entity: ContentPackChange["entity"], key: string, existing: object | undefined, next: object) => {
+    const fields = existing ? changedFields(existing, next) : [];
+    changes.push({ entity, key, action: !existing ? "create" : fields.length ? "update" : "unchanged", ...(fields.length ? { fields } : {}) });
+  };
+
+  for (const key of pack.remove?.zones ?? []) {
+    if (!labels.some((zone) => zone.id === key)) throw new Error(`Zu löschende Zone „${key}“ existiert nicht.`);
+    labels = labels.filter((zone) => zone.id !== key);
+    changes.push({ entity: "zone", key, action: "remove" });
+  }
+  for (const key of pack.remove?.zoneCategories ?? []) {
+    if (!categories.some((category) => category.id === key)) throw new Error(`Zu löschende Zonenkategorie „${key}“ existiert nicht.`);
+    categories = categories.filter((category) => category.id !== key);
+    // Like the editor: the zones stay, without a category.
+    labels = labels.map((zone) => zone.categoryId === key ? withoutKey(zone, "categoryId") : zone);
+    changes.push({ entity: "zoneCategory", key, action: "remove" });
+  }
+
+  if (pack.zoneSettings) {
+    const next = { ...shared, ...withoutUndefinedFields(pack.zoneSettings) };
+    record("zoneSettings", "zones", shared, next);
+    shared = next;
+  }
+
+  for (const entry of pack.zoneCategories ?? []) {
+    const { key, name, visible, hideAtZoom, appearance } = entry;
+    const existing = categories.find((category) => category.id === key);
+    if (!existing && !name) throw new Error(`Zonenkategorie „${key}“: Neue Zonenkategorien brauchen einen „name“.`);
+    let next: ZoneCategory = { ...(existing ?? { id: key, name: name!, visible: true }) };
+    if (name !== undefined) next = { ...next, name };
+    if (visible !== undefined) next = { ...next, visible };
+    if (hideAtZoom !== undefined) next = hideAtZoom === null ? withoutKey(next, "hideAtZoom") : { ...next, hideAtZoom };
+    if (appearance !== undefined) next = appearance === null ? withoutKey(next, "appearance") : { ...next, appearance };
+    try { next = ZoneCategorySchema.parse(next); } catch (error) { throw new Error(`Zonenkategorie „${key}“: ${message(error)}`); }
+    record("zoneCategory", key, existing, next);
+    categories = existing ? categories.map((category) => category.id === key ? next : category) : [...categories, next];
+  }
+
+  for (const entry of pack.zones ?? []) {
+    const { key } = entry;
+    const fail = (error: unknown): never => { throw new Error(`Zone „${key}“: ${message(error)}`); };
+    const existing = labels.find((zone) => zone.id === key);
+    if (!existing && (!entry.title || !entry.position)) fail("Neue Zonen brauchen „title“ und „position“.");
+    if (entry.category && !categories.some((category) => category.id === entry.category)) fail(`unbekannte Zonenkategorie „${entry.category}“.`);
+    let next: Zone = existing ?? EditorZoneSchema.parse({ id: key, title: entry.title, position: { x: 0, y: 0 } });
+    if (entry.title !== undefined) next = { ...next, title: entry.title };
+    if (entry.position) next = { ...next, position: toNormalized(key, entry.position) };
+    if (entry.visible !== undefined) next = { ...next, visible: entry.visible };
+    if (entry.category !== undefined) next = entry.category === null ? withoutKey(next, "categoryId") : { ...next, categoryId: entry.category };
+    if (entry.appearance !== undefined) next = entry.appearance === null ? withoutKey(next, "appearanceOverride") : { ...next, appearanceOverride: entry.appearance };
+    if (entry.translations) {
+      const translations = { ...next.translations };
+      for (const [locale, { title }] of Object.entries(entry.translations)) {
+        if (locale === project.defaultLocale) next = { ...next, title };
+        else translations[locale] = title;
+      }
+      next = { ...next, translations };
+    }
+    try { next = EditorZoneSchema.parse(next); } catch (error) { fail(error); }
+    record("zone", key, existing, next);
+    labels = existing ? labels.map((zone) => zone.id === key ? next : zone) : [...labels, next];
+  }
+
+  // Nothing to write: the draft (and its updatedAt) stays as it is.
+  if (changes.slice(firstChange).every((change) => change.action === "unchanged")) return project;
+  const zones: ZoneSettings = { ...DEFAULT_ZONES, ...before, ...shared, categories, labels };
+  try {
+    return updateMapSettings(project, { patch: { zones }, now });
+  } catch (error) {
+    throw new Error(`Zonen: ${message(error)}`);
+  }
+}
+
+function withoutKey<T extends object, K extends keyof T>(value: T, key: K): T {
+  const { [key]: _removed, ...rest } = value;
+  void _removed;
+  return rest as T;
 }
 
 function packFact(fact: z.infer<typeof PackFactSchema>, fallbackId: string, defaultLocale: string, iconAssetId: string | null): MapFact {
@@ -305,7 +435,7 @@ function message(error: unknown): string {
 
 /** Summary lines for people (German, like the editor). */
 export function describeContentPackChanges(changes: readonly ContentPackChange[]): string[] {
-  const label = { background: "Hintergrund", category: "Kategorie", item: "Punkt" } as const;
+  const label = { background: "Hintergrund", category: "Kategorie", item: "Punkt", zoneSettings: "Zonen-Einstellung", zoneCategory: "Zonenkategorie", zone: "Zone" } as const;
   const verb = { create: "neu", update: "geändert", unchanged: "unverändert", remove: "gelöscht" } as const;
   const counts = new Map<string, number>();
   for (const change of changes) counts.set(`${label[change.entity]} ${verb[change.action]}`, (counts.get(`${label[change.entity]} ${verb[change.action]}`) ?? 0) + 1);
@@ -322,9 +452,10 @@ export function describeContentPackChanges(changes: readonly ContentPackChange[]
 export function exportContentPack(project: MapProject): ContentPack {
   const width = project.backgroundWidth, height = project.backgroundHeight;
   const round = (value: number) => Math.round(value * 10) / 10;
-  const position = (item: MapItem) => width && height
-    ? { x: round(item.position.x * width), y: round(item.position.y * height) }
-    : { normalized: item.position };
+  const position = (entry: { position: { x: number; y: number } }) => width && height
+    ? { x: round(entry.position.x * width), y: round(entry.position.y * height) }
+    : { normalized: entry.position };
+  const zones = project.mapSettings.zones;
   const asset = (id: string | null | undefined) => id ? `asset:${id}` : null;
   const others = <T>(translations: Record<string, T> | undefined) => {
     const rest = Object.fromEntries(Object.entries(translations ?? {}).filter(([locale]) => locale !== project.defaultLocale));
@@ -358,6 +489,24 @@ export function exportContentPack(project: MapProject): ContentPack {
         translations: others(item.translations),
       });
     }),
+    ...(zones ? {
+      zoneSettings: { enabled: zones.enabled, threshold: zones.threshold },
+      zoneCategories: (zones.categories ?? []).map((category) => withoutUndefinedFields({
+        key: category.id, name: category.name, visible: category.visible, hideAtZoom: category.hideAtZoom, appearance: category.appearance,
+      })),
+      zones: zones.labels.map((zone) => {
+        const translations = Object.fromEntries(Object.entries(zone.translations).filter(([locale, title]) => locale !== project.defaultLocale && title.trim()).map(([locale, title]) => [locale, { title }]));
+        return withoutUndefinedFields({
+          key: zone.id,
+          title: zone.title || undefined,
+          category: zone.categoryId,
+          position: position(zone),
+          visible: zone.visible,
+          appearance: zone.appearanceOverride,
+          translations: Object.keys(translations).length ? translations : undefined,
+        });
+      }),
+    } : {}),
   });
 }
 

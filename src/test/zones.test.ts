@@ -1,11 +1,27 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_ZONES, ZoneSchema, ZoneSettingsSchema, effectiveZoneAppearance, pointsVisibleAt, publishedZoneSettings, showZones, zoneAppearance, zoneVisibleAt, zoomBreakpoints } from '../domain/zones'
+import { DEFAULT_ZONES, ZoneSchema, ZoneSettingsSchema, effectiveZoneAppearance, overlappingZoneLabels, pointsVisibleAt, publishedZoneSettings, showZones, zoneAppearance, zoneVisibleAt, zoomBreakpoints } from '../domain/zones'
 import { createEmptyProject } from '../domain'
 import { buildPublishedSnapshot, createCategory, exportProjectToJson, importProjectFromJson, setBackground, updateCategory, updateMapSettings } from '../application'
 import { DEFAULT_TYPOGRAPHY } from '../domain/typography'
 
 const zone = ZoneSchema.parse({ id: 'kajanaland', title: 'KAJANALAND', position: { x: .4, y: .6 } })
 describe('zone layer', () => {
+  it('hides labels that would cover an earlier label, keeping the list order as priority', () => {
+    const box = (id: string, left: number, top: number, width = 100, height = 20) => ({ id, left, top, right: left + width, bottom: top + height })
+    const hidden = overlappingZoneLabels([
+      box('takamanda', 0, 0),
+      box('samburu', 50, 10), // covers takamanda
+      box('manitoba', 0, 30), // free below takamanda (gap 10 ≥ 4)
+      box('aquarium', 102, 0), // closer than the gap to takamanda
+      box('angkor', 200, 0),
+      box('unrendered', 0, 0, 0, 0),
+    ])
+    expect([...hidden]).toEqual(['samburu', 'aquarium'])
+    expect(overlappingZoneLabels([box('a', 0, 0), box('b', 102, 0)], 0).size).toBe(0)
+    // A hidden label does not hide others: c only meets b, which is already hidden.
+    expect([...overlappingZoneLabels([box('a', 0, 0), box('b', 60, 0), box('c', 150, 0)])]).toEqual(['b'])
+  })
+
   it('preserves shared legacy appearance when deleting the first zone', () => {
     const labels = [{ ...zone, backgroundColor: '#FFDD00' }, { ...zone, id: 'second', backgroundColor: '#000000' }]
     const project = createEmptyProject()

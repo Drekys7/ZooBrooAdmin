@@ -36,7 +36,7 @@ import 'leaflet/dist/leaflet.css';
 import './map-canvas.css';
 import { FontSettings } from './FontSettings';
 import { useMapFont } from './useMapFont';
-import { effectiveZoneAppearance, pointsVisibleAt, publishedZoneSettings, showZones, zoneHideAt, zoneShown, zoneTitle, zoneVisibleAt } from '../domain/zones';
+import { effectiveZoneAppearance, overlappingZoneLabels, pointsVisibleAt, publishedZoneSettings, showZones, zoneHideAt, zoneShown, zoneTitle, zoneVisibleAt } from '../domain/zones';
 
 export interface NormalizedPosition {
   x: number;
@@ -1173,6 +1173,7 @@ export function MapCanvas({
     const map = mapRef.current;
     if (!map || !backgroundUrl || !zonesVisible) return;
     const markers: L.Marker[] = [];
+    const labelled: Array<{ id: string; marker: L.Marker }> = [];
     const zoneSelection = new Set(selectedZoneIds ?? (selectedZoneId ? [selectedZoneId] : []));
     for (const [index, zone] of (mapSettings.zones?.labels ?? []).entries()) {
       const shown = zoneShown(mapSettings.zones, zone);
@@ -1224,8 +1225,31 @@ export function MapCanvas({
       });
       marker.on('dragend', () => onMoveZone?.(zone.id, latLngToPosition(marker.getLatLng(), safeDimension(backgroundWidth), safeDimension(backgroundHeight))));
       markers.push(marker);
+      labelled.push({ id: zone.id, marker });
     }
-    return () => { markers.forEach(marker => marker.removeFrom(map)); };
+    // Like the visitor map: a label that would cover an earlier one waits for more zoom.
+    const declutter = () => {
+      const hidden = overlappingZoneLabels(labelled.flatMap(({ id, marker }) => {
+        const rect = marker.getElement()?.firstElementChild?.getBoundingClientRect();
+        return rect ? [{ id, left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }] : [];
+      }));
+      for (const { id, marker } of labelled) {
+        const element = marker.getElement();
+        if (!element) continue;
+        const shown = !hidden.has(id);
+        element.style.visibility = shown ? '' : 'hidden';
+        element.inert = !shown;
+        element.setAttribute('aria-hidden', String(!shown));
+      }
+    };
+    let active = true;
+    if (phonePreview) {
+      declutter();
+      map.on('zoomend resize', declutter);
+      // Label sizes change once the zone font has loaded.
+      void document.fonts?.ready.then(() => { if (active) declutter(); });
+    }
+    return () => { active = false; map.off('zoomend resize', declutter); markers.forEach(marker => marker.removeFrom(map)); };
   }, [zonesVisible, previewZoneKey, publishedZones, editingZones, phonePreview, mapSettings, selectedZoneId, selectedZoneIds, zoneFontFamily, backgroundUrl, backgroundWidth, backgroundHeight, renderLocale, defaultLocale, disabled, onSelectZone, onMoveZone]);
 
   useEffect(() => {
