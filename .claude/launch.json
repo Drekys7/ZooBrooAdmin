@@ -16,6 +16,13 @@
       "url": "http://127.0.0.1:5175"
     },
     {
+      "name": "dev-firebase-alt",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["vite", "--host", "127.0.0.1", "--port", "5177", "--strictPort", "--mode", "emulators"],
+      "port": 5177,
+      "url": "http://127.0.0.1:5177"
+    },
+    {
       "name": "client-emulators",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["--prefix", "C:/Users/ssbor/Documents/GitHub/ZoobrooClient", "run", "dev:emulators"],

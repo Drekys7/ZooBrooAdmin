@@ -9,6 +9,8 @@ export const ZooMembershipSchema = z.object({
   zooId: ZooIdSchema,
   zooName: z.string().trim().min(1),
   role: ZooRoleSchema,
+  /** Address part of the public visitor map (zoos/{zooId}.slug), when known. */
+  slug: z.string().optional(),
   /** Opened by a platform administrator without own membership (read access). */
   viaPlatform: z.boolean().optional(),
 });

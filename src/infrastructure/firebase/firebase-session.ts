@@ -19,6 +19,7 @@ import {
   getFirestore,
   query,
   where,
+  type DocumentSnapshot,
   type Firestore,
   type Timestamp,
 } from "firebase/firestore";
@@ -107,6 +108,11 @@ class FirebaseAuthService implements AuthService {
   }
 }
 
+function zooSlug(zoo: DocumentSnapshot): string | undefined {
+  const slug = zoo.get("slug");
+  return typeof slug === "string" ? slug : undefined;
+}
+
 class FirebaseMembershipRepository implements MembershipRepository {
   constructor(private readonly firestore: Firestore) {}
 
@@ -116,7 +122,7 @@ class FirebaseMembershipRepository implements MembershipRepository {
       const zooRef = member.ref.parent.parent;
       if (!zooRef || zooRef.parent.id !== "zoos") return null;
       const zoo = await getDoc(zooRef);
-      const parsed = ZooMembershipSchema.safeParse({ zooId: zooRef.id, zooName: zoo.get("name"), role: member.get("role") });
+      const parsed = ZooMembershipSchema.safeParse({ zooId: zooRef.id, zooName: zoo.get("name"), role: member.get("role"), slug: zooSlug(zoo) });
       if (!parsed.success) console.warn(`Ungültige Mitgliedschaft übersprungen: ${member.ref.path}`);
       return parsed.success ? parsed.data : null;
     }));
@@ -128,7 +134,7 @@ class FirebaseMembershipRepository implements MembershipRepository {
   async listAllZoos(): Promise<ZooMembership[]> {
     const snapshot = await getDocs(collection(this.firestore, "zoos"));
     return snapshot.docs
-      .map((zoo) => ZooMembershipSchema.safeParse({ zooId: zoo.id, zooName: zoo.get("name"), role: "viewer", viaPlatform: true }))
+      .map((zoo) => ZooMembershipSchema.safeParse({ zooId: zoo.id, zooName: zoo.get("name"), role: "viewer", viaPlatform: true, slug: zooSlug(zoo) }))
       .flatMap((parsed) => (parsed.success ? [parsed.data] : []))
       .sort((left, right) => left.zooName.localeCompare(right.zooName, "de"));
   }

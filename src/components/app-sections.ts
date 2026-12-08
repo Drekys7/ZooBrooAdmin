@@ -1,4 +1,4 @@
-import { canManageTeam, type ZooMembership } from '../application'
+import { canManageTeam, publicMapUrl, type ZooMembership } from '../application'
 import { useSessionStore } from '../store/sessionStore'
 
 export type AppSection = 'points' | 'zones' | 'events' | 'assets' | 'profile' | 'team' | 'settings'
@@ -20,4 +20,11 @@ export function useTeamZoo(): ZooMembership | null {
   const user = useSessionStore((state) => state.user)
   if (mode !== 'firebase' || !zoo) return null
   return user?.platformAdmin || (!zoo.viaPlatform && canManageTeam(zoo.role)) ? zoo : null
+}
+
+/** Public visitor map address of the open zoo; null in local mode or without a configured map site. */
+export function usePublicMapUrl(): string | null {
+  const mode = useSessionStore((state) => state.mode)
+  const slug = useSessionStore((state) => state.zoo?.slug)
+  return mode === 'firebase' ? publicMapUrl(import.meta.env.VITE_PUBLIC_MAP_URL, slug) : null
 }

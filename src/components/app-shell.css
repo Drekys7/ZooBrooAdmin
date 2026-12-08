@@ -79,6 +79,11 @@ div.app-sidebar__zoo { cursor: default; }
 .publish-popover__badge.is-offline { color: #6b5a2a; background: #f5eedb; }
 .publish-popover p { margin: 0; padding: 12px; border-radius: 10px; color: var(--muted); background: #f6f7f3; font-size: 12.5px; line-height: 1.5; }
 .publish-popover .button { justify-content: center; width: 100%; }
+.public-map-link { display: flex; flex-direction: column; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
+.public-map-link__url { overflow-wrap: anywhere; color: var(--leaf-dark); font-size: 13.5px; font-weight: 700; text-decoration: none; }
+.public-map-link__url:hover { text-decoration: underline; }
+.public-map-link__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 2px; }
+.public-map-link small { color: var(--muted); font-size: 12px; }
 
 /* Sections that used to be dialogs */
 .page-frame { height: 100%; overflow: auto; padding: 16px; }

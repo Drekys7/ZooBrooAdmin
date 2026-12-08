@@ -4,7 +4,8 @@ import { ChevronDown, Clock3, Languages, LoaderCircle, Redo2, Smartphone, Square
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityPanel } from './components/ActivityPanel'
 import { AppSidebar } from './components/AppSidebar'
-import { SECTION_LABELS, useTeamZoo, type AppSection } from './components/app-sections'
+import { SECTION_LABELS, usePublicMapUrl, useTeamZoo, type AppSection } from './components/app-sections'
+import { PublicMapLink } from './components/PublicMapLink'
 import { AssetManager, type AssetView } from './components/AssetManager'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { SettingsPage } from './components/SettingsPage'
@@ -38,6 +39,7 @@ function formatDate(value: string | null) {
 function App({ zooId }: { zooId: string }) {
   const editor = useEditorStore()
   const teamZoo = useTeamZoo()
+  const publicUrl = usePublicMapUrl()
   const [section, setSection] = useState<AppSection>('points')
   const zoneMode = section === 'zones'
   const mapSection = section === 'points' || section === 'zones'
@@ -425,6 +427,7 @@ function App({ zooId }: { zooId: string }) {
             </div>
             <p>Änderungen am Entwurf sehen Besucher erst nach dem Veröffentlichen.</p>
             <button className="button primary" onClick={publish}>Version {editor.publishedVersion + 1} veröffentlichen</button>
+            {publicUrl && <PublicMapLink url={publicUrl} published={editor.publishedVersion > 0}/>}
           </div>
         </>}
       </header>

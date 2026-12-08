@@ -19,6 +19,22 @@ export const ZooSlugSchema = z
   .regex(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/, "Ungültige Adresse: nur a–z, 0–9 und Bindestriche, höchstens 63 Zeichen.")
   .refine((slug) => !(RESERVED_SLUGS as readonly string[]).includes(slug), "Diese Adresse ist reserviert. Bitte eine andere wählen.");
 
+/**
+ * Public address of a zoo's visitor map: `{baseUrl}/{slug}`. Null when the visitor map's address
+ * is not configured (local mode) or the slug is missing or invalid, so no wrong link is shown.
+ */
+export function publicMapUrl(baseUrl: string | undefined, slug: string | undefined): string | null {
+  const base = baseUrl?.trim().replace(/\/+$/, "");
+  if (!base || !slug || !ZooSlugSchema.safeParse(slug).success) return null;
+  try {
+    const url = new URL(base);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  } catch {
+    return null;
+  }
+  return `${base}/${slug}`;
+}
+
 export const EmailSchema = z.string().trim().toLowerCase().email("Bitte eine gültige E-Mail-Adresse eingeben.");
 
 export const PASSWORD_MIN_LENGTH = 10;

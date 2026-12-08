@@ -67,6 +67,8 @@ ZooBrooAdmin: `npm run build:emulators`, dann `npm run emulators` (Admin-Hosting
 - Domain bei IONOS, Hosting bei Firebase: in Firebase Hosting „Benutzerdefinierte Domain hinzufügen“ und die
   angezeigten DNS-Einträge bei IONOS setzen; Zertifikat stellt Firebase aus. Domain in den autorisierten
   Domains von Authentication ergänzen.
+- Neue Adresse der Besucherkarte: `VITE_PUBLIC_MAP_URL` in `.env.hosting` anpassen und die Admin neu
+  ausliefern. Die Admin zeigt im Fenster „Veröffentlichen“ den öffentlichen Link `{VITE_PUBLIC_MAP_URL}/{slug}`.
 - Hosting bei IONOS: `dist/` hochladen; nötig sind dieselben Regeln wie in `firebase.json`
   (alle Pfade → `index.html`, `assets/` ein Jahr cachen, `index.html`/`sw.js` nicht cachen), bei Apache per `.htaccess`.
   Die Kartendaten kommen weiterhin aus Firebase Storage.
