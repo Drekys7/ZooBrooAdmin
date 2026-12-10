@@ -112,4 +112,21 @@ describe('zone layer', () => {
     expect(publishedZoneSettings(published)).toEqual(published)
     expect(ZoneSettingsSchema.strict().safeParse(buildPublishedSnapshot(project, 1).mapSettings.zones).success).toBe(true)
   })
+  it('publishes the outline of lettering pictures from all zones, a category or one zone, and none by default', () => {
+    const settings = {
+      ...DEFAULT_ZONES,
+      appearance: { ...zoneAppearance({ labels: [zone] }), imageOutlineWidth: 1, imageOutlineColor: '#FFFFFF' },
+      categories: [{ id: 'worlds', name: 'Themenwelten', visible: true, appearance: { imageOutlineWidth: 2 } }],
+      labels: [{ ...zone, categoryId: 'worlds', appearanceOverride: { imageOutlineColor: '#123456' } }, { ...zone, id: 'free' }],
+    }
+    expect(effectiveZoneAppearance(settings, settings.labels[0]!)).toMatchObject({ imageOutlineWidth: 2, imageOutlineColor: '#123456' })
+    expect(effectiveZoneAppearance(settings, settings.labels[1]!)).toMatchObject({ imageOutlineWidth: 1, imageOutlineColor: '#FFFFFF' })
+    const project = updateMapSettings(setBackground(createEmptyProject(), { assetId: 'map', width: 1000, height: 600 }), { patch: { zones: settings } })
+    const published = buildPublishedSnapshot(project, 1).mapSettings.zones!
+    expect(published.appearance).toMatchObject({ imageOutlineWidth: 1 })
+    expect(published.labels[0]).toMatchObject({ appearanceOverride: { imageOutlineWidth: 2, imageOutlineColor: '#123456' } })
+    expect(ZoneSettingsSchema.strict().safeParse(published).success).toBe(true)
+    // Older maps and snapshots have no outline fields: nothing changes for them.
+    expect(zoneAppearance({ labels: [zone] })).not.toHaveProperty('imageOutlineWidth')
+  })
 })

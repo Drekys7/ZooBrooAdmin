@@ -1201,7 +1201,7 @@ export function MapCanvas({
         cursor: phonePreview ? 'pointer' : '',
       });
       const imageUrl = zone.imageAssetId ? fontAssetUrls?.[zone.imageAssetId] : undefined;
-      if (imageUrl) showZoneImage(label, imageUrl, zone.imageHeight, () => declutterLater());
+      if (imageUrl) showZoneImage(label, imageUrl, zone.imageHeight, () => declutterLater(), appearance);
       const marker = L.marker(positionToLatLng(zone.position, safeDimension(backgroundWidth), safeDimension(backgroundHeight)), {
         icon: L.divIcon({ html: label, className: 'map-zone-anchor', iconSize: [0, 0], iconAnchor: [0, 0] }),
         draggable: editingZones && !disabled && zoneSelection.size === 1 && zoneSelection.has(zone.id),

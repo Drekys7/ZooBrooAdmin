@@ -1,6 +1,7 @@
 import { Copy, Eye, EyeOff, ImageIcon, Layers, MapPin, Plus, Trash2, Type, X } from 'lucide-react'
 import {
   DEFAULT_ZONE_IMAGE_HEIGHT,
+  DEFAULT_ZONE_IMAGE_OUTLINE_COLOR,
   effectiveZoneAppearance,
   zoneAppearance,
   zoneCategory,
@@ -13,6 +14,7 @@ import {
 } from '../domain/zones'
 import { FontSettings } from './FontSettings'
 import { useMapFont } from './useMapFont'
+import type { ZoneImageOutline } from './zone-label'
 
 /** Inspector target of the zone layer: all zones (shared settings) or one zone category. */
 export const ALL_ZONES_ID = '__all-zones__'
@@ -111,8 +113,30 @@ function OverrideFields({ base, values, mixed, onChange, onReset, resetLabel }: 
       <input type="color" value={value[key]} onChange={(event) => onChange({ [key]: event.target.value })}/>
     </label>)}
     <label className="field zone-slider"><span>Schriftgröße{mixed?.has('fontSize') ? ' · Gemischt' : ''}<strong>{value.fontSize}px</strong></span><input aria-label="Schriftgröße" type="range" min={10} max={72} step={1} value={value.fontSize} onChange={(event) => onChange({ fontSize: Number(event.target.value) })}/></label>
+    <ImageOutlineFields value={value} mixed={mixed} inherited={(key) => values[key] === undefined} onChange={onChange}/>
     {hasOverride && <button className="button ghost" onClick={onReset}>{resetLabel}</button>}
   </>
+}
+
+/** Outline along the shape of a lettering picture; text signs keep their border settings. */
+function ImageOutlineFields({ value, mixed, inherited, onChange }: {
+  value: ZoneImageOutline
+  mixed?: ReadonlySet<string>
+  /** Whether the value comes from the next level (shown as "übernommen"). */
+  inherited?: (key: 'imageOutlineWidth' | 'imageOutlineColor') => boolean
+  onChange: (patch: ZoneImageOutline) => void
+}) {
+  const width = value.imageOutlineWidth ?? 0
+  const note = (key: 'imageOutlineWidth' | 'imageOutlineColor') => mixed?.has(key) ? ' · Gemischt' : inherited?.(key) ? ' · übernommen' : ''
+  return <div className="zone-outline-fields">
+    <label className="field zone-slider"><span>Bildkontur{note('imageOutlineWidth')}<strong>{width ? `${width}px` : 'aus'}</strong></span>
+      <input aria-label="Bildkontur" type="range" min={0} max={6} step={0.5} value={width} onChange={(event) => onChange({ imageOutlineWidth: Number(event.target.value) })}/>
+    </label>
+    {width > 0 && <label className="zone-color"><span>Farbe der Bildkontur{note('imageOutlineColor')}</span>
+      <input type="color" aria-label="Farbe der Bildkontur" value={value.imageOutlineColor ?? DEFAULT_ZONE_IMAGE_OUTLINE_COLOR} onChange={(event) => onChange({ imageOutlineColor: event.target.value })}/>
+    </label>}
+    <p className="zone-help">Nur für Schriftzüge als Bild: Kontur entlang der Form des Bildes (Buchstaben, Plaketten, Logos). Textschilder nutzen Konturfarbe und Konturstärke.</p>
+  </div>
 }
 
 const sharedSliders = [
@@ -192,7 +216,7 @@ export function ZoneInspector(props: ZoneInspectorProps) {
   const visibleValues = new Set(zones.map((zone) => zone.visible))
   const base = zoneAppearance(settings)
   const categoryBase = single ? { ...base, ...zoneCategory(settings, single)?.appearance } : base
-  const overrideKeys = ['backgroundColor', 'textColor', 'borderColor', 'fontSize'] as const
+  const overrideKeys = ['backgroundColor', 'textColor', 'borderColor', 'fontSize', 'imageOutlineWidth', 'imageOutlineColor'] as const
   const mixed = new Set(overrideKeys.filter((key) => new Set(zones.map((zone) => effectiveZoneAppearance(settings, zone)[key])).size > 1))
   const sharedOverride = Object.fromEntries(overrideKeys.flatMap((key) => {
     const values = new Set(zones.map((zone) => zone.appearanceOverride?.[key]))
@@ -295,6 +319,7 @@ function AllZonesInspector({ settings, maxZoomScale = 4, fontUrls, fontNames, on
         <label className="switch-row"><span>Alles in Großbuchstaben</span><input type="checkbox" checked={appearance.uppercase ?? false} onChange={(event) => onChange({ ...settings, appearance: { ...appearance, uppercase: event.target.checked } })}/><i/></label>
         {OVERRIDE_COLORS.map(([key, label]) => <label className="zone-color" key={key}><span>{label}</span><input type="color" value={appearance[key]} onChange={(event) => onChange({ ...settings, appearance: { ...appearance, [key]: event.target.value } })}/></label>)}
         {sharedSliders.map(([key, label, min, max, step, unit]) => <label className="field zone-slider" key={key}><span>{label}<strong>{appearance[key]}{unit}</strong></span><input aria-label={label} type="range" min={min} max={max} step={step} value={appearance[key]} onChange={(event) => onChange({ ...settings, appearance: { ...appearance, [key]: Number(event.target.value) } })}/></label>)}
+        <ImageOutlineFields value={appearance} onChange={(patch) => onChange({ ...settings, appearance: { ...appearance, ...patch } })}/>
       </section>
       <FontSettings title="Schrift für Zonennamen" description="Gilt nur für die Zonenschilder. Besuchertexte behalten ihre eigene Schrift." value={settings.typography} fontFamily={family} names={fontNames} onUpload={onFontUpload} onChange={(typography) => onChange({ ...settings, typography })}/>
     </div>
