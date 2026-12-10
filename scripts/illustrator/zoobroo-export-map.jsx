@@ -15,12 +15,15 @@
 //      so content packs can place points exactly (docs/CONTENT_PACKS.md).
 //   6. Optionally renders every object of chosen layers alone (neighbours hidden) as a
 //      transparent PNG, objects/<n>.png with n = position in markers.json: the zoo's own
-//      animal drawings and pictograms, used as marker images in a content pack.
+//      animal drawings and pictograms, used as marker images in a content pack. Objects of
+//      area-name layers ("Beschriftungen Areale", or letteringLayers) go to lettering/<n>.png,
+//      cropped to the object at the scale of basemap.png: the zoo's own lettering for zones.
 //   7. Writes zoobroo-export.json with the bounds and settings, then restores the layer and
 //      object visibility. The .ai file is never saved by this script.
 //
 // Without dialog (automation): set $.global.ZOOBROO_EXPORT = { include: [layer names],
-// markerLayers: [layer names], objectImageLayers: [layer names], objectImageSize, width,
+// markerLayers: [layer names], objectImageLayers: [layer names], letteringLayers: [layer names],
+// objectImageSize, width,
 // margin, pathName, transparent } before running the script. Then nothing is shown and the
 // report goes into zoobroo-export.json.
 //
@@ -44,6 +47,9 @@
   var MARKERS_BY_DEFAULT = /^(icons?\b|piktogramm|beschriftung|div\.?\s*beschriftung|tiere|animals?\b|labels?\b)/i;
   // Layers whose objects are pictures worth reusing as marker images.
   var OBJECT_IMAGES_BY_DEFAULT = /^(icons?\b|piktogramm|tiere|animals?\b)/i;
+  // Layers with area names: their objects become lettering pictures for zones, cropped to the
+  // object (not square) at the scale of basemap.png, so the sizes stay comparable.
+  var LETTERING_BY_DEFAULT = /^(beschriftungen?\s+areale|areale|bereiche|zonen?\b|themenwelten)/i;
   var preset = $.global.ZOOBROO_EXPORT;
   var quiet = Boolean(preset);
 
@@ -119,11 +125,13 @@
 
     var markerList = [];
     var markerItems = [];
+    var markerModes = [];
     for (i = 0; i < doc.layers.length; i++) {
-      if (settings.markers[i]) collectMarkers(doc.layers[i], doc.layers[i].name, clip, pixelWidth, pixelHeight, markerList, markerItems, settings.objectImages[i]);
+      if (settings.markers[i]) collectMarkers(doc.layers[i], doc.layers[i].name, clip, pixelWidth, pixelHeight, markerList, markerItems, markerModes, settings.objectImages[i]);
     }
-    var imageCount = exportObjectImages(doc, outFolder, markerList, markerItems, settings.objectImageSize);
-    if (imageCount) report.push("objects/  " + imageCount + " Einzelbilder (" + settings.objectImageSize + " px)");
+    var imageCount = exportObjectImages(doc, outFolder, markerList, markerItems, markerModes, settings.objectImageSize, scale);
+    if (imageCount.square) report.push("objects/  " + imageCount.square + " Einzelbilder (" + settings.objectImageSize + " px)");
+    if (imageCount.lettering) report.push("lettering/  " + imageCount.lettering + " Schriftzüge (zugeschnitten, Maßstab wie basemap.png)");
     writeText(new File(outFolder.fsName + "/markers.json"), toJson({
       kind: "zoobroo-markers",
       source: doc.name,
@@ -237,7 +245,7 @@
     var objectImages = [];
     for (var r = 0; r < markerBoxes.length; r++) {
       markers.push(markerBoxes[r].value);
-      objectImages.push(markerBoxes[r].value && imageBoxes[r].value);
+      objectImages.push(markerBoxes[r].value && imageBoxes[r].value ? imageMode(document.layers[r].name, null) : null);
     }
 
     return {
@@ -261,7 +269,9 @@
       var name = document.layers[n].name;
       include.push(value.include ? contains(value.include, name) : document.layers[n].visible && !EXCLUDE_BY_DEFAULT.test(name));
       markers.push(value.markerLayers ? contains(value.markerLayers, name) : MARKERS_BY_DEFAULT.test(name));
-      objectImages.push(markers[n] && (value.objectImageLayers ? contains(value.objectImageLayers, name) : OBJECT_IMAGES_BY_DEFAULT.test(name)));
+      var lettering = value.letteringLayers && contains(value.letteringLayers, name);
+      var wanted = lettering || (value.objectImageLayers ? contains(value.objectImageLayers, name) : OBJECT_IMAGES_BY_DEFAULT.test(name));
+      objectImages.push(markers[n] && wanted ? imageMode(name, value.letteringLayers || null) : null);
     }
     return {
       include: include,
@@ -273,6 +283,12 @@
       pathName: value.pathName === undefined ? "Weg" : value.pathName,
       transparent: Boolean(value.transparent)
     };
+  }
+
+  // "lettering" (cropped area name) or "square" (marker picture) for a layer whose objects are rendered.
+  function imageMode(name, letteringLayers) {
+    var lettering = letteringLayers ? contains(letteringLayers, name) : LETTERING_BY_DEFAULT.test(name);
+    return lettering ? "lettering" : "square";
   }
 
   function contains(list, value) {
@@ -363,9 +379,9 @@
 
   // One entry per top-level object of the layer (and its sublayers); groups report the text
   // they contain, symbols their symbol name, placed images their file name.
-  // `items` gets the page item of every entry (same index); `withImage` marks entries whose
-  // object is rendered to objects/<n>.png afterwards.
-  function collectMarkers(layer, layerName, bounds, width, height, out, items, withImage) {
+  // `items` gets the page item of every entry (same index) and `modes` how it is rendered
+  // afterwards: "square" (objects/<n>.png), "lettering" (lettering/<n>.png) or null.
+  function collectMarkers(layer, layerName, bounds, width, height, out, items, modes, imageMode) {
     var n;
     for (n = 0; n < layer.pageItems.length; n++) {
       var item = layer.pageItems[n];
@@ -392,19 +408,26 @@
       var text = textOf(item);
       if (text) entry.text = text;
       out.push(entry);
-      items.push(withImage ? item : null);
+      items.push(imageMode ? item : null);
+      modes.push(imageMode || null);
     }
-    for (n = 0; n < layer.layers.length; n++) collectMarkers(layer.layers[n], layerName + " / " + layer.layers[n].name, bounds, width, height, out, items, withImage);
+    for (n = 0; n < layer.layers.length; n++) collectMarkers(layer.layers[n], layerName + " / " + layer.layers[n].name, bounds, width, height, out, items, modes, imageMode);
   }
 
   // Renders each marked object alone: every other layer and every other object of its layer is
   // hidden, so overlapping neighbours (icon clusters) stay out of the picture. Sets entry.image.
-  function exportObjectImages(document, folder, entries, items, size) {
+  // "square": marker picture, square, longest side `size` px. "lettering": cropped to the object
+  // with a small margin, at the pixel scale of basemap.png (`mapScale` px per point).
+  function exportObjectImages(document, folder, entries, items, modes, size, mapScale) {
     var targets = [];
+    var counts = { square: 0, lettering: 0 };
     for (var n = 0; n < items.length; n++) if (items[n]) targets.push(n);
-    if (!targets.length) return 0;
-    var imageFolder = new Folder(folder.fsName + "/objects");
-    if (!imageFolder.exists && !imageFolder.create()) throw new Error("Ordner nicht anlegbar: " + imageFolder.fsName);
+    if (!targets.length) return counts;
+    for (n = 0; n < targets.length; n++) {
+      var sub = modes[targets[n]] === "lettering" ? "lettering" : "objects";
+      var imageFolder = new Folder(folder.fsName + "/" + sub);
+      if (!imageFolder.exists && !imageFolder.create()) throw new Error("Ordner nicht anlegbar: " + imageFolder.fsName);
+    }
 
     // Every object on a layer that has targets; hidden and locked states are restored at the end
     // (locked layers and objects cannot be hidden).
@@ -431,17 +454,28 @@
       for (t = 0; t < targets.length; t++) {
         var index = targets[t];
         var item = items[index];
-        // Square picture with the object centred: marker images are square, so tall or wide
-        // drawings keep their proportions instead of overflowing the marker.
-        var box = squareBox(itemBounds(item) || item.visibleBounds);
-        var longest = Math.abs(box[2] - box[0]);
-        if (!(longest > 0)) continue;
-        options.resolution = Math.min(2400, 72 * size / longest);
+        var lettering = modes[index] === "lettering";
+        var bounds = itemBounds(item) || item.visibleBounds;
+        var box;
+        if (lettering) {
+          // Tight crop with 4 px of air, same scale for every name: big names stay bigger.
+          box = padBox(bounds, 4 / mapScale);
+          if (!(Math.abs(box[2] - box[0]) > 0)) continue;
+          options.resolution = Math.min(2400, 72 * mapScale);
+        } else {
+          // Square picture with the object centred: marker images are square, so tall or wide
+          // drawings keep their proportions instead of overflowing the marker.
+          box = squareBox(bounds);
+          var longest = Math.abs(box[2] - box[0]);
+          if (!(longest > 0)) continue;
+          options.resolution = Math.min(2400, 72 * size / longest);
+        }
         item.hidden = false;
-        var name = "objects/" + (index + 1) + ".png";
+        var name = (lettering ? "lettering/" : "objects/") + (index + 1) + ".png";
         document.imageCapture(new File(folder.fsName + "/" + name), box, options);
         item.hidden = true;
         entries[index].image = name;
+        counts[lettering ? "lettering" : "square"]++;
       }
     } finally {
       for (n = 0; n < touched.length; n++) {
@@ -453,7 +487,12 @@
         document.layers[n].locked = layerState[n].locked;
       }
     }
-    return targets.length;
+    return counts;
+  }
+
+  function padBox(box, pad) {
+    var up = box[1] > box[3];
+    return [box[0] - pad, up ? box[1] + pad : box[1] - pad, box[2] + pad, up ? box[3] - pad : box[3] + pad];
   }
 
   function squareBox(box) {

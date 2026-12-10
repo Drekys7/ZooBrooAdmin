@@ -11,7 +11,7 @@ import {
   type MapItem,
   type MapProject,
 } from "../domain";
-import { DEFAULT_ZONES, EditorZoneSchema, ZoneAppearanceOverrideSchema, ZoneCategorySchema, type Zone, type ZoneCategory, type ZoneSettings } from "../domain/zones";
+import { DEFAULT_ZONES, EditorZoneSchema, ZoneAppearanceOverrideSchema, ZoneCategorySchema, ZoneImageHeightSchema, type Zone, type ZoneCategory, type ZoneSettings } from "../domain/zones";
 import { createCategory, createItem, deleteCategory, deleteItem, setBackground, updateCategory, updateItem, updateMapSettings } from "./commands";
 
 /**
@@ -104,6 +104,10 @@ const PackZoneSchema = z.object({
   position: PositionSchema.optional(),
   visible: z.boolean().optional(),
   appearance: PackZoneAppearanceSchema,
+  /** The zoo's lettering as a picture instead of the text label; null goes back to text. */
+  image: FileRefSchema.nullable().optional(),
+  /** Height of the picture on screen in pixels. */
+  imageHeight: ZoneImageHeightSchema.optional(),
   translations: z.record(LocaleCodeSchema, z.object({ title: z.string().max(160) }).strict()).optional(),
 }).strict();
 
@@ -116,7 +120,7 @@ export const ContentPackSchema = z.object({
   categories: z.array(PackCategorySchema).optional(),
   items: z.array(PackItemSchema).optional(),
   /** Area labels: shared switch, categories, zones. */
-  zoneSettings: z.object({ enabled: z.boolean().optional(), threshold: ZoomSchema.optional() }).strict().optional(),
+  zoneSettings: z.object({ enabled: z.boolean().optional(), threshold: ZoomSchema.optional(), hideOverlapping: z.boolean().optional() }).strict().optional(),
   zoneCategories: z.array(PackZoneCategorySchema).optional(),
   zones: z.array(PackZoneSchema).optional(),
   remove: z.object({
@@ -151,6 +155,7 @@ export function contentPackFiles(pack: ContentPack): ContentPackFileUse[] {
     for (const image of item.images ?? []) add(image, "image");
     for (const fact of item.facts ?? []) add(fact.icon, "icon");
   }
+  for (const zone of pack.zones ?? []) add(zone.image, "image");
   return [...uses].map(([ref, kind]) => ({ ref, kind }));
 }
 
@@ -296,7 +301,7 @@ export function applyContentPack(projectValue: MapProject, packValue: unknown, o
   }
 
   if (pack.zoneSettings || pack.zoneCategories || pack.zones || pack.remove?.zones || pack.remove?.zoneCategories) {
-    project = applyZones(project, pack, now, changes, (key, position) => toNormalized(key, position, "Zone"));
+    project = applyZones(project, pack, now, changes, (key, position) => toNormalized(key, position, "Zone"), optionalAsset);
   }
 
   return { project, changes };
@@ -309,12 +314,13 @@ function applyZones(
   now: string,
   changes: ContentPackChange[],
   toNormalized: (key: string, position: z.infer<typeof PositionSchema>) => { x: number; y: number },
+  optionalAsset: (ref: string | null | undefined) => string | null | undefined,
 ): MapProject {
   const before = project.mapSettings.zones;
   const firstChange = changes.length;
   let categories: ZoneCategory[] = [...(before?.categories ?? [])];
   let labels: Zone[] = [...(before?.labels ?? [])];
-  let shared = { enabled: before?.enabled ?? DEFAULT_ZONES.enabled, threshold: before?.threshold ?? DEFAULT_ZONES.threshold };
+  let shared = { enabled: before?.enabled ?? DEFAULT_ZONES.enabled, threshold: before?.threshold ?? DEFAULT_ZONES.threshold, hideOverlapping: before?.hideOverlapping ?? false };
   const record = (entity: ContentPackChange["entity"], key: string, existing: object | undefined, next: object) => {
     const fields = existing ? changedFields(existing, next) : [];
     changes.push({ entity, key, action: !existing ? "create" : fields.length ? "update" : "unchanged", ...(fields.length ? { fields } : {}) });
@@ -365,6 +371,12 @@ function applyZones(
     if (entry.visible !== undefined) next = { ...next, visible: entry.visible };
     if (entry.category !== undefined) next = entry.category === null ? withoutKey(next, "categoryId") : { ...next, categoryId: entry.category };
     if (entry.appearance !== undefined) next = entry.appearance === null ? withoutKey(next, "appearanceOverride") : { ...next, appearanceOverride: entry.appearance };
+    if (entry.image !== undefined) {
+      let imageId: string | null | undefined = null;
+      try { imageId = optionalAsset(entry.image); } catch (error) { fail(error); }
+      next = imageId ? { ...next, imageAssetId: imageId } : withoutKey(next, "imageAssetId");
+    }
+    if (entry.imageHeight !== undefined) next = { ...next, imageHeight: entry.imageHeight };
     if (entry.translations) {
       const translations = { ...next.translations };
       for (const [locale, { title }] of Object.entries(entry.translations)) {
@@ -490,7 +502,7 @@ export function exportContentPack(project: MapProject): ContentPack {
       });
     }),
     ...(zones ? {
-      zoneSettings: { enabled: zones.enabled, threshold: zones.threshold },
+      zoneSettings: { enabled: zones.enabled, threshold: zones.threshold, hideOverlapping: zones.hideOverlapping ?? false },
       zoneCategories: (zones.categories ?? []).map((category) => withoutUndefinedFields({
         key: category.id, name: category.name, visible: category.visible, hideAtZoom: category.hideAtZoom, appearance: category.appearance,
       })),
@@ -503,6 +515,8 @@ export function exportContentPack(project: MapProject): ContentPack {
           position: position(zone),
           visible: zone.visible,
           appearance: zone.appearanceOverride,
+          image: zone.imageAssetId ? `asset:${zone.imageAssetId}` : undefined,
+          imageHeight: zone.imageHeight,
           translations: Object.keys(translations).length ? translations : undefined,
         });
       }),

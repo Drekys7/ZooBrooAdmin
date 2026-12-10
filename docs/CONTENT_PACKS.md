@@ -82,12 +82,13 @@ Texte ohne `translations` gehören zur Hauptsprache der Karte (meist `de`). `tra
 
 Zonen sind Bereichsnamen auf der Karte (Themenwelten, Areale). Besucher sehen sie in der Gesamtansicht; beim Hineinzoomen verschwinden sie und die Punkte erscheinen.
 
-- `zoneSettings`: `enabled` (Zonen überhaupt zeigen), `threshold` (gemeinsamer Umschaltpunkt, 1 = Gesamtansicht).
+- `zoneSettings`: `enabled` (Zonen überhaupt zeigen), `threshold` (gemeinsamer Umschaltpunkt, 1 = Gesamtansicht), `hideOverlapping` (Standard `false`: alle Zonen erscheinen und verschwinden gemeinsam; `true`: überdeckende Namen warten auf mehr Zoom, siehe unten). Sollen alle Zonen gleichzeitig verschwinden und alle Punkte gleichzeitig erscheinen: nur `threshold` setzen, Zonenkategorien `"hideAtZoom": null`, Punktkategorien `"showAtZoom": null`.
 - `zoneCategories[]`: `key` (Pflicht), für neue zusätzlich `name`. Optional `visible`, `hideAtZoom` (bis zu welcher Zoomstufe die Zonen der Kategorie sichtbar sind; `null` = gemeinsamer Umschaltpunkt), `appearance`.
-- `zones[]`: `key` (Pflicht), für neue zusätzlich `title` und `position` (Mitte des Namens, wie bei Punkten). Optional `category` (Key einer Zonenkategorie; `null` nimmt die Zone aus ihrer Kategorie), `visible`, `appearance`, `translations` (`{ "en": { "title": "…" } }`).
+- `zones[]`: `key` (Pflicht), für neue zusätzlich `title` und `position` (Mitte des Namens, wie bei Punkten). Optional `category` (Key einer Zonenkategorie; `null` nimmt die Zone aus ihrer Kategorie), `visible`, `appearance`, `translations` (`{ "en": { "title": "…" } }`), `image` und `imageHeight` (siehe unten).
+- **Schriftzug als Bild:** `"image": "lettering/40.png"` zeigt statt des Textschilds den eigenen Schriftzug des Zoos (transparentes PNG, z. B. mit Sponsorenlogo), `"imageHeight": 24` seine Höhe auf dem Bildschirm in Pixeln (12–160, Standard 32). `title` bleibt Pflicht: Suche, Vorlesefunktion und Tooltip nutzen ihn. `"image": null` schaltet zurück auf Text. Das Bild gilt für alle Sprachen.
 - `appearance`: `textColor`, `backgroundColor`, `borderColor` (`#RRGGBB`), `fontSize` (10–72). Ersetzt die bisherige eigene Darstellung ganz; `null` entfernt sie. Schrift und übrige Darstellung aller Zonen bleiben im Editor („Alle Zonen“).
 - `remove.zones`, `remove.zoneCategories`: Zonen der gelöschten Kategorie bleiben erhalten, ohne Kategorie (wie im Editor).
-- **Reihenfolge = Priorität:** Zonennamen behalten auf dem Bildschirm ihre Größe. Würden sich zwei Namen überdecken (auf dem Handy in der Gesamtansicht häufig), zeigt die Karte den früheren und blendet den anderen aus, bis beim Hineinzoomen Platz ist. Große Themenwelten daher zuerst, kleine Orte zuletzt. Neue Zonen werden hinten angefügt; vorhandene behalten ihren Platz.
+- **Reihenfolge = Priorität** (nur mit `hideOverlapping: true`): Zonennamen behalten auf dem Bildschirm ihre Größe. Würden sich zwei Namen überdecken (auf dem Handy in der Gesamtansicht häufig), zeigt die Karte den früheren und blendet den anderen aus, bis beim Hineinzoomen Platz ist. Große Themenwelten daher zuerst, kleine Orte zuletzt. Neue Zonen werden hinten angefügt; vorhandene behalten ihren Platz.
 
 **Wichtig:** Sobald es sichtbare Zonen gibt, erscheinen Punkte einer Kategorie **ohne** `showAtZoom` erst nach dem gemeinsamen Umschaltpunkt. Kategorien, die schon in der Gesamtansicht sichtbar sein sollen (z. B. Gastronomie, Eingänge), bekommen daher `"showAtZoom": 0.1`.
 
@@ -120,6 +121,8 @@ $ai.DoJavaScript('$.global.ZOOBROO_EXPORT = { include: ["Wasser", "Flächen"], o
 Beschriftungen, deren Text außerhalb der Karte steht (mit Hinweislinie), markieren nicht den Ort selbst: die Position am Ziel der Linie bzw. am Symbol daneben ablesen (`reference.png`).
 
 Bereichsnamen (z. B. Ebene „Beschriftungen Areale“) werden zu Zonen: Text aus `markers.json` → `title` (Schreibweise aus `reference.png` übernehmen, Zeilenumbrüche entfernen), Mittelpunkt → `position`. Die Ebene gehört dann nicht in `basemap.png`.
+
+Mit `letteringLayers: ["Beschriftungen Areale"]` (bzw. automatisch bei Ebenen namens „Beschriftungen Areale“, „Areale“, „Zonen“, „Themenwelten“, wenn Einzelbilder gewählt sind) schreibt das Skript jeden Bereichsnamen als `lettering/<n>.png`: eng zugeschnitten, transparent, im Maßstab von `basemap.png` (große Namen bleiben größer). Im Paket als `image` der Zone, `imageHeight` z. B. proportional zur Höhe in `markers.json` (`bounds`).
 
 ### Prüfwerkzeuge (offline, ohne Anmeldung)
 

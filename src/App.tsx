@@ -29,7 +29,7 @@ import { validateFont } from './domain/typography'
 import { DEFAULT_ZONES, ZoneCategorySchema, ZoneSchema, type Zone } from './domain/zones'
 import { ALL_ZONES_ID, ZoneInspector, ZoneSidebar, type ZoneSelection } from './components/ZoneEditor'
 
-type AssetSelectionField = 'factIconAssetId' | 'imageGallery' | 'iconAssetId' | 'categoryIconAssetId' | 'backgroundAssetId' | 'profileLogoAssetId'
+type AssetSelectionField = 'factIconAssetId' | 'imageGallery' | 'iconAssetId' | 'categoryIconAssetId' | 'backgroundAssetId' | 'profileLogoAssetId' | 'zoneImageAssetId'
 
 function formatDate(value: string | null) {
   if (!value) return 'Noch nicht veröffentlicht'
@@ -55,6 +55,7 @@ function App({ zooId }: { zooId: string }) {
   const [assetSelectionField, setAssetSelectionField] = useState<AssetSelectionField | null>(null)
   const [assetTargetFactId, setAssetTargetFactId] = useState<string | null>(null)
   const [assetTargetItemId, setAssetTargetItemId] = useState<string | null>(null)
+  const [assetTargetZoneIds, setAssetTargetZoneIds] = useState<string[]>([])
   const [inspectorEntry, setInspectorEntry] = useState<{ rootId: string; entryId: string } | null>(null)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [deleteCategoryDialogOpen, setDeleteCategoryDialogOpen] = useState(false)
@@ -220,6 +221,7 @@ function App({ zooId }: { zooId: string }) {
     if (!project) return ids
     if (project.backgroundAssetId) ids.add(project.backgroundAssetId)
     if (project.profile?.logoAssetId) ids.add(project.profile.logoAssetId)
+    project.mapSettings.zones?.labels.forEach((zone) => zone.imageAssetId && ids.add(zone.imageAssetId))
     project.categories.forEach((category) => category.defaultIconAssetId && ids.add(category.defaultIconAssetId))
     project.items.flatMap(groupEntries).forEach((item) => {
       if (item.imageAssetId) ids.add(item.imageAssetId)
@@ -278,6 +280,8 @@ function App({ zooId }: { zooId: string }) {
       editor.setBackgroundAsset(assetId)
     } else if (assetSelectionField === 'profileLogoAssetId') {
       editor.updateProfile({ logoAssetId: assetId })
+    } else if (assetSelectionField === 'zoneImageAssetId') {
+      setZones({ ...zones, labels: zones.labels.map((zone) => assetTargetZoneIds.includes(zone.id) ? { ...zone, imageAssetId: assetId } : zone) })
     } else if (assetSelectionField === 'categoryIconAssetId') {
       if (editAllCategories) editor.updateAllCategories({ defaultIconAssetId: assetId })
       else if (selectedCategory) editor.updateCategory(selectedCategory.id, { defaultIconAssetId: assetId })
@@ -542,6 +546,7 @@ function App({ zooId }: { zooId: string }) {
           fontNames={fontNames}
           onFontUpload={uploadFont}
           onChange={setZones}
+          onChooseImage={(ids) => { setAssetTargetZoneIds(ids); setAssetSelectionField('zoneImageAssetId'); setAssetManagerOpen(true) }}
           onSelectZones={(ids) => setZoneSelection({ zoneIds: ids, category: null })}
           onClear={() => setZoneSelection({ zoneIds: [], category: null })}
           onDuplicate={(id) => {

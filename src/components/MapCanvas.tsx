@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import { createBackgroundOutline } from './background-outline';
+import { showZoneImage } from './zone-label';
 import { CalendarClock, LocateFixed, Minus, SquarePen, Palette, Plus, Settings2, Smartphone, X } from 'lucide-react';
 import {
   DEFAULT_MAP_SETTINGS,
@@ -1174,6 +1175,13 @@ export function MapCanvas({
     if (!map || !backgroundUrl || !zonesVisible) return;
     const markers: L.Marker[] = [];
     const labelled: Array<{ id: string; marker: L.Marker }> = [];
+    // Pictures get their size only once loaded; measure the labels again then.
+    let declutterFrame = 0;
+    const declutterLater = () => {
+      if (!phonePreview || !mapSettings.zones?.hideOverlapping) return;
+      cancelAnimationFrame(declutterFrame);
+      declutterFrame = requestAnimationFrame(() => declutter());
+    };
     const zoneSelection = new Set(selectedZoneIds ?? (selectedZoneId ? [selectedZoneId] : []));
     for (const [index, zone] of (mapSettings.zones?.labels ?? []).entries()) {
       const shown = zoneShown(mapSettings.zones, zone);
@@ -1192,12 +1200,14 @@ export function MapCanvas({
         opacity: editingZones && !shown ? '.5' : '1',
         cursor: phonePreview ? 'pointer' : '',
       });
+      const imageUrl = zone.imageAssetId ? fontAssetUrls?.[zone.imageAssetId] : undefined;
+      if (imageUrl) showZoneImage(label, imageUrl, zone.imageHeight, () => declutterLater());
       const marker = L.marker(positionToLatLng(zone.position, safeDimension(backgroundWidth), safeDimension(backgroundHeight)), {
         icon: L.divIcon({ html: label, className: 'map-zone-anchor', iconSize: [0, 0], iconAnchor: [0, 0] }),
         draggable: editingZones && !disabled && zoneSelection.size === 1 && zoneSelection.has(zone.id),
         interactive: phonePreview || (editingZones && !disabled), keyboard: phonePreview || (editingZones && !disabled),
         bubblingMouseEvents: false,
-        title: label.textContent, zIndexOffset: 500,
+        title: zoneTitle(zone, renderLocale, defaultLocale), zIndexOffset: 500,
       }).addTo(map);
       marker.on('click', (event: L.LeafletMouseEvent) => {
         if (!phonePreview) {
@@ -1243,14 +1253,14 @@ export function MapCanvas({
       }
     };
     let active = true;
-    if (phonePreview) {
+    if (phonePreview && mapSettings.zones?.hideOverlapping) {
       declutter();
       map.on('zoomend resize', declutter);
       // Label sizes change once the zone font has loaded.
       void document.fonts?.ready.then(() => { if (active) declutter(); });
     }
-    return () => { active = false; map.off('zoomend resize', declutter); markers.forEach(marker => marker.removeFrom(map)); };
-  }, [zonesVisible, previewZoneKey, publishedZones, editingZones, phonePreview, mapSettings, selectedZoneId, selectedZoneIds, zoneFontFamily, backgroundUrl, backgroundWidth, backgroundHeight, renderLocale, defaultLocale, disabled, onSelectZone, onMoveZone]);
+    return () => { active = false; cancelAnimationFrame(declutterFrame); map.off('zoomend resize', declutter); markers.forEach(marker => marker.removeFrom(map)); };
+  }, [zonesVisible, previewZoneKey, publishedZones, editingZones, phonePreview, mapSettings, selectedZoneId, selectedZoneIds, zoneFontFamily, fontAssetUrls, backgroundUrl, backgroundWidth, backgroundHeight, renderLocale, defaultLocale, disabled, onSelectZone, onMoveZone]);
 
   useEffect(() => {
     const map = mapRef.current;

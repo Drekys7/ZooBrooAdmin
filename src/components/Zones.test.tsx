@@ -7,7 +7,7 @@ import { DEFAULT_ZONES, ZoneSchema } from '../domain/zones'
 import { ALL_ZONES_ID, ZoneSidebar, ZoneInspector } from './ZoneEditor'
 
 const sidebarProps = { selection: { zoneIds: [], category: null }, filter: null, adding: false, onPickCategory: vi.fn(), onAddCategory: vi.fn(), onToggleCategory: vi.fn(), onPickZone: vi.fn(), onClearSelection: vi.fn(), onAdd: vi.fn() }
-const inspectorProps = { fontUrls: {}, fontNames: {}, onFontUpload: vi.fn(), onChange: vi.fn(), onSelectZones: vi.fn(), onClear: vi.fn(), onDuplicate: vi.fn(), onDeleteZones: vi.fn(), onDeleteCategory: vi.fn() }
+const inspectorProps = { fontUrls: {}, fontNames: {}, onFontUpload: vi.fn(), onChange: vi.fn(), onSelectZones: vi.fn(), onClear: vi.fn(), onDuplicate: vi.fn(), onDeleteZones: vi.fn(), onDeleteCategory: vi.fn(), onChooseImage: vi.fn() }
 
 it('shows the selected content translation on the map, list and inspector and falls back when absent', async () => {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
@@ -42,6 +42,11 @@ it('updates the visitor zoom threshold under all zones', () => {
   expect(change).toHaveBeenLastCalledWith({ ...DEFAULT_ZONES, threshold: 1.5 })
   fireEvent.change(ui.getByRole('slider', { name: 'Schriftgröße' }), { target: { value: '32' } })
   expect(change.mock.lastCall?.[0].appearance.fontSize).toBe(32)
+  // All zones together unless overlapping names should wait for more zoom.
+  const overlapping = ui.getByRole('checkbox', { name: 'Überlappende Namen ausblenden' })
+  expect(overlapping).not.toBeChecked()
+  fireEvent.click(overlapping)
+  expect(change).toHaveBeenLastCalledWith({ ...DEFAULT_ZONES, hideOverlapping: true })
 })
 
 it('styles zones per category in the editor and selects all zones of a category', async () => {
@@ -151,3 +156,28 @@ it('uses the selected editor layer at every zoom and automatic switching only in
 
 
 
+
+it('shows a zone as the zoo lettering picture and lets the inspector choose, size and remove it', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)
+  const zone = { ...ZoneSchema.parse({ id: 'zone', title: 'Takamanda', position: { x: .5, y: .5 } }), imageAssetId: 'lettering', imageHeight: 40 }
+  const settings = { ...DEFAULT_ZONES, labels: [zone] }
+  const urls = { lettering: 'blob:lettering' }
+  const ui = render(<MapCanvas backgroundUrl="/map.png" backgroundWidth={1000} backgroundHeight={600} items={[]} categories={[]} defaultLocale="de" zoneEditMode fontAssetUrls={urls} mapSettings={{ ...DEFAULT_MAP_SETTINGS, zones: settings }}/>)
+  await waitFor(() => expect(ui.container.querySelector('.map-zone-label--image img')).toHaveAttribute('src', 'blob:lettering'))
+  const picture = ui.container.querySelector<HTMLImageElement>('.map-zone-label--image img')!
+  expect(picture).toHaveAttribute('alt', 'Takamanda')
+  expect(picture.style.height).toBe('40px')
+  ui.unmount()
+
+  const change = vi.fn()
+  const choose = vi.fn()
+  const inspector = render(<ZoneInspector settings={settings} selection={{ zoneIds: ['zone'], category: null }} locale="de" defaultLocale="de" {...inspectorProps} fontUrls={urls} onChange={change} onChooseImage={choose}/>)
+  expect(inspector.getByRole('img', { name: 'Schriftzug Takamanda' })).toHaveAttribute('src', 'blob:lettering')
+  fireEvent.click(inspector.getByRole('button', { name: 'Bild ändern' }))
+  expect(choose).toHaveBeenCalledWith(['zone'])
+  fireEvent.change(inspector.getByRole('slider', { name: 'Bildhöhe' }), { target: { value: '56' } })
+  expect(change.mock.lastCall?.[0].labels[0].imageHeight).toBe(56)
+  fireEvent.click(inspector.getByRole('button', { name: 'Text verwenden' }))
+  expect(change.mock.lastCall?.[0].labels[0]).not.toHaveProperty('imageAssetId')
+})

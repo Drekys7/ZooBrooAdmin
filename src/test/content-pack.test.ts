@@ -109,6 +109,8 @@ describe('content pack', () => {
     expect(zones.labels[1]).toMatchObject({ id: 'aquarium', position: { x: 0.1, y: 0.2 }, appearanceOverride: { fontSize: 16 } })
     expect(zones.labels[1]).not.toHaveProperty('categoryId')
     expect(zones.appearance).toBeDefined()
+    expect(zones.hideOverlapping).toBe(false)
+    expect(applyContentPack(project, { format: 'zoobroo-content-pack', version: 1, zoneSettings: { hideOverlapping: true } }, options).project.mapSettings.zones?.hideOverlapping).toBe(true)
     expect(MapProjectSchema.safeParse(project).success).toBe(true)
     expect(describeContentPackChanges(changes)).toContain('2 × Zone neu')
   })
@@ -138,6 +140,18 @@ describe('content pack', () => {
     const withoutCategory = applyContentPack(first, { format: 'zoobroo-content-pack', version: 1, remove: { zoneCategories: ['areas'] } }, options).project
     expect(withoutCategory.mapSettings.zones?.categories).toEqual([])
     expect(withoutCategory.mapSettings.zones?.labels[0]).not.toHaveProperty('categoryId')
+  })
+
+  it('uses a picture as the lettering of a zone and goes back to text with null', () => {
+    const first = applyContentPack(base, zonePack, options).project
+    const withImage = applyContentPack(first, { format: 'zoobroo-content-pack', version: 1, zones: [{ key: 'savanne', image: 'schriftzuege/savanne.png', imageHeight: 40 }] }, options)
+    expect(contentPackFiles({ format: 'zoobroo-content-pack', version: 1, zones: [{ key: 'savanne', image: 'schriftzuege/savanne.png' }] })).toEqual([{ ref: 'schriftzuege/savanne.png', kind: 'image' }])
+    expect(withImage.changes).toEqual([{ entity: 'zone', key: 'savanne', action: 'update', fields: ['imageAssetId', 'imageHeight'] }])
+    expect(withImage.project.mapSettings.zones?.labels[0]).toMatchObject({ imageAssetId: 'file:schriftzuege/savanne.png', imageHeight: 40, title: 'Savanne' })
+    expect(exportContentPack(withImage.project).zones?.[0]).toMatchObject({ image: 'asset:file:schriftzuege/savanne.png', imageHeight: 40 })
+    const text = applyContentPack(withImage.project, { format: 'zoobroo-content-pack', version: 1, zones: [{ key: 'savanne', image: null }] }, options).project
+    expect(text.mapSettings.zones?.labels[0]).not.toHaveProperty('imageAssetId')
+    expect(() => applyContentPack(first, { format: 'zoobroo-content-pack', version: 1, zones: [{ key: 'savanne', image: 'asset:missing' }] }, options)).toThrow('Zone „savanne“: Unbekannte Datei „asset:missing“')
   })
 
   it('names the zone that does not fit', () => {

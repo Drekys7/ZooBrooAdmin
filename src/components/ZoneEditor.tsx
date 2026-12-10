@@ -1,5 +1,6 @@
-import { Copy, Eye, EyeOff, Layers, MapPin, Plus, Trash2, X } from 'lucide-react'
+import { Copy, Eye, EyeOff, ImageIcon, Layers, MapPin, Plus, Trash2, Type, X } from 'lucide-react'
 import {
+  DEFAULT_ZONE_IMAGE_HEIGHT,
   effectiveZoneAppearance,
   zoneAppearance,
   zoneCategory,
@@ -136,6 +137,35 @@ interface ZoneInspectorProps {
   onDuplicate: (id: string) => void
   onDeleteZones: (ids: string[]) => void
   onDeleteCategory: (id: string) => void
+  /** Opens the media manager to pick the lettering picture for these zones. */
+  onChooseImage: (zoneIds: string[]) => void
+}
+
+/** Lettering picture instead of the text sign: choose, remove, height on screen. */
+function ZoneImageFields({ zones, imageUrls, onChoose, onUpdate }: {
+  zones: Zone[]
+  imageUrls: Record<string, string>
+  onChoose: () => void
+  onUpdate: (update: (zone: Zone) => Zone) => void
+}) {
+  const withImage = zones.filter((zone) => zone.imageAssetId)
+  const single = zones.length === 1 ? zones[0]! : null
+  const preview = single?.imageAssetId ? imageUrls[single.imageAssetId] : undefined
+  const heights = new Set(withImage.map((zone) => zone.imageHeight ?? DEFAULT_ZONE_IMAGE_HEIGHT))
+  const [height = DEFAULT_ZONE_IMAGE_HEIGHT] = heights
+  return <section className="inspector-section zone-inspector-section">
+    <h3>Schriftzug als Bild</h3>
+    <p className="zone-help">Eigener Schriftzug des Zoos (z. B. aus dem Lageplan) statt des Textschilds. Der Zonenname bleibt für Suche und Vorlesefunktion.</p>
+    {preview && <img className="zone-image-preview" src={preview} alt={`Schriftzug ${single!.title}`}/>}
+    {!single && withImage.length > 0 && withImage.length < zones.length && <small className="bulk-hint">Gemischt: {withImage.length} von {zones.length} Zonen mit Bild</small>}
+    <div className="zone-image-actions">
+      <button type="button" className="button ghost" onClick={onChoose}><ImageIcon size={15}/>{withImage.length ? 'Bild ändern' : 'Bild wählen'}</button>
+      {withImage.length > 0 && <button type="button" className="button ghost" onClick={() => onUpdate(({ imageAssetId: _image, ...zone }) => { void _image; return zone })}><Type size={15}/>Text verwenden</button>}
+    </div>
+    {withImage.length > 0 && <label className="field zone-slider"><span>Bildhöhe{heights.size > 1 ? ' · Gemischt' : ''}<strong>{height}px</strong></span>
+      <input aria-label="Bildhöhe" type="range" min={12} max={160} step={1} value={height} onChange={(event) => onUpdate((zone) => zone.imageAssetId ? { ...zone, imageHeight: Number(event.target.value) } : zone)}/>
+    </label>}
+  </section>
 }
 
 export function ZoneInspector(props: ZoneInspectorProps) {
@@ -197,6 +227,7 @@ export function ZoneInspector(props: ZoneInspectorProps) {
         </div>
         {single && <p className="zone-help">Position durch Ziehen auf der Karte ändern.</p>}
       </section>
+      <ZoneImageFields zones={zones} imageUrls={props.fontUrls} onChoose={() => props.onChooseImage(ids)} onUpdate={(update) => updateZones(ids, update)}/>
       <section className="inspector-section zone-inspector-section">
         <h3>{single ? 'Abweichende Darstellung' : 'Darstellung'}</h3>
         <OverrideFields base={categoryBase} values={single ? single.appearanceOverride ?? {} : sharedOverride} mixed={single ? undefined : mixed} onChange={setOverride} onReset={resetOverride} resetLabel={single ? 'Auf Kategorie zurücksetzen' : 'Alle auf Kategorie zurücksetzen'}/>
@@ -256,6 +287,8 @@ function AllZonesInspector({ settings, maxZoomScale = 4, fontUrls, fontNames, on
         <label className="field zone-slider"><span>Umschaltpunkt<strong>{Math.round(settings.threshold * 100)} %</strong></span><input aria-label="Umschaltpunkt" type="range" min={10} max={400} step={5} value={Math.round(settings.threshold * 100)} onChange={(event) => onChange({ ...settings, threshold: Number(event.target.value) / 100 })}/></label>
         <p className="zone-help">Bis {Math.round(settings.threshold * 100)} %: Zonen. Darüber: Kartenpunkte. 100 % entspricht der Gesamtansicht. Im Handy-Simulator prüfen.</p>
         {settings.threshold >= maxZoomScale && <p className="zone-help" role="status">Der Umschaltpunkt muss unter der maximalen Vergrößerung liegen, damit Kartenpunkte erreichbar bleiben.</p>}
+        <label className="switch-row"><span>Überlappende Namen ausblenden</span><input type="checkbox" checked={settings.hideOverlapping ?? false} onChange={(event) => onChange({ ...settings, hideOverlapping: event.target.checked })}/><i/></label>
+        <p className="zone-help">Aus: Alle Zonen erscheinen und verschwinden gemeinsam. An: Würde ein Name einen früheren in der Liste überdecken, wartet er, bis beim Hineinzoomen Platz ist (sinnvoll bei vielen Zonen auf kleinen Bildschirmen).</p>
       </section>
       <section className="inspector-section zone-inspector-section" aria-label="Gemeinsames Zonenbild">
         <h3>Darstellung aller Zonen</h3>

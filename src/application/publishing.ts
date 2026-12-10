@@ -77,7 +77,7 @@ export function buildPublishedSnapshot(
       mapOutlineColor: project.mapSettings.mapOutlineColor,
       accentColor: project.mapSettings.accentColor,
       zones: project.mapSettings.zones ? {
-        ...publishedZoneSettings(project.mapSettings.zones),
+        ...publishedZoneSettings(project.mapSettings.zones, (assetId) => publishedAsset(assetId, resolveAssetUrl)),
         appearance: zoneAppearance(project.mapSettings.zones),
         typography: project.mapSettings.zones.typography ? {
           preset: project.mapSettings.zones.typography.preset,

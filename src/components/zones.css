@@ -15,6 +15,8 @@
 .zone-list small { font-size: 10px; color: #859187; }
 .zone-inspector .panel-section { display: grid; gap: 16px; padding: 18px; }
 .zone-inspector .zone-help { padding: 0; margin: 0; }
+.zone-image-preview { display: block; max-width: 100%; max-height: 90px; margin: 0 auto; padding: 8px; border-radius: 8px; background: repeating-conic-gradient(#eef2ee 0 25%, #fff 0 50%) 0 0 / 14px 14px; object-fit: contain; }
+.zone-image-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .zone-inspector-empty { margin: 12px 18px 24px; padding: 28px 20px 18px; border: 1px solid #e0e9e2; border-radius: 18px; background: linear-gradient(160deg, #f2f7f3, #fafcf9); text-align: center; }
 .zone-inspector-empty__icon { display: grid; place-items: center; width: 58px; height: 58px; margin: 0 auto 18px; border: 1px solid #d6e6da; border-radius: 18px; background: #e5f0e8; color: #367451; }
 .zone-inspector-empty h3 { margin: 0 auto 10px; max-width: 240px; color: #304b3a; font-size: 16px; font-weight: 650; line-height: 1.45; }
@@ -29,4 +31,5 @@
 .zone-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .map-zone-anchor { background: none; border: 0; }
 .map-zone-label { display: block; position: absolute; width: max-content; box-sizing: border-box; transform: translate(-50%, -50%); text-align: center; line-height: 1.15; overflow-wrap: anywhere; white-space: normal; }
+.map-zone-label--image img { display: block; width: auto; max-width: none; pointer-events: none; user-select: none; }
 .map-zone-label.is-selected { outline: 2px solid #4c9b6b; outline-offset: 4px; cursor: grab; }

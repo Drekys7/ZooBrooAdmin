@@ -469,7 +469,7 @@ export const useEditorStore = create<EditorState>((set, get) => {
       const project = get().project
       if (!project) return
       const used = project.backgroundAssetId === id || project.categories.some((category) => category.defaultIconAssetId === id) || project.items.some((item) => [item, ...(item.members ?? [])].some((entry) => entry.iconAssetId === id || entry.imageAssetId === id || entry.imageAssetIds?.includes(id) || entry.facts.some((fact) => fact.iconAssetId === id)))
-      if (used || project.profile?.logoAssetId === id || project.mapSettings.factIcons?.some(icon => icon.id === id) || [project.mapSettings.typography, project.mapSettings.zones?.typography].some(font => font?.regularAssetId === id || font?.boldAssetId === id)) throw new Error('Diese Ressource wird vom Projekt verwendet')
+      if (used || project.profile?.logoAssetId === id || project.mapSettings.factIcons?.some(icon => icon.id === id) || project.mapSettings.zones?.labels.some(zone => zone.imageAssetId === id) || [project.mapSettings.typography, project.mapSettings.zones?.typography].some(font => font?.regularAssetId === id || font?.boldAssetId === id)) throw new Error('Diese Ressource wird vom Projekt verwendet')
       await zoo.assetRepository.delete(id)
       const url = get().assetUrls[id]
       if (url) URL.revokeObjectURL(url)

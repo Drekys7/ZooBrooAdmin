@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_ZONES, ZoneSchema, ZoneSettingsSchema, effectiveZoneAppearance, overlappingZoneLabels, pointsVisibleAt, publishedZoneSettings, showZones, zoneAppearance, zoneVisibleAt, zoomBreakpoints } from '../domain/zones'
 import { createEmptyProject } from '../domain'
-import { buildPublishedSnapshot, createCategory, exportProjectToJson, importProjectFromJson, setBackground, updateCategory, updateMapSettings } from '../application'
+import { buildPublishedSnapshot, createCategory, exportProjectToJson, importProjectFromJson, publishedAssetIds, setBackground, updateCategory, updateMapSettings } from '../application'
 import { DEFAULT_TYPOGRAPHY } from '../domain/typography'
 
 const zone = ZoneSchema.parse({ id: 'kajanaland', title: 'KAJANALAND', position: { x: .4, y: .6 } })
@@ -56,6 +56,19 @@ describe('zone layer', () => {
     expect(published.mapSettings.zones?.labels).toEqual(project.mapSettings.zones?.labels)
     expect(published.mapSettings.zones?.typography?.regular?.url).toBe('https://example.org/zone-font')
     expect(published.mapSettings.typography).toBeUndefined()
+  })
+  it('publishes the lettering picture of a zone as an asset and keeps it out of the text', () => {
+    const project = updateMapSettings(setBackground(createEmptyProject(), { assetId: 'map', width: 1000, height: 600 }), { patch: { zones: {
+      ...DEFAULT_ZONES, labels: [{ ...zone, imageAssetId: 'lettering', imageHeight: 44 }, { ...zone, id: 'plain' }],
+    } } })
+    const published = buildPublishedSnapshot(project, 1, undefined, id => `https://example.org/${id}`)
+    const [picture, plain] = published.mapSettings.zones!.labels
+    expect(picture).toMatchObject({ image: { assetId: 'lettering', url: 'https://example.org/lettering' }, imageHeight: 44 })
+    expect(picture).not.toHaveProperty('imageAssetId')
+    expect(plain).not.toHaveProperty('image')
+    expect(publishedAssetIds(project)).toContain('lettering')
+    // Without a resolver (editor preview, visibility checks) the picture is left out.
+    expect(publishedZoneSettings(project.mapSettings.zones!).labels[0]).not.toHaveProperty('image')
   })
   it('shows zones and point categories each up to or from their own zoom', () => {
     const settings = ZoneSettingsSchema.parse({ threshold: 1.2, labels: [
