@@ -258,8 +258,11 @@ export function CategoryInspector({
   const showAtValues = new Set(selectedCategories.map((entry) => entry.showAtZoom))
   const showAtMixed = showAtValues.size > 1
   const commonShowAt = showAtMixed ? undefined : selectedCategories[0]?.showAtZoom
+  const chipColors = new Set(selectedCategories.map((entry) => entry.chipIconColor))
+  const chipColorMixed = chipColors.size > 1
+  const commonChipColor = chipColorMixed ? undefined : selectedCategories[0]?.chipIconColor
   const iconUrl = commonIconId ? assetUrls[commonIconId] : undefined
-  const update = (patch: Partial<MapCategory>) => editAll ? onUpdateAll(patch) : category && onUpdateCategory(category.id, patch)
+  const update =(patch: Partial<MapCategory>) => editAll ? onUpdateAll(patch) : category && onUpdateCategory(category.id, patch)
   const title = editAll ? 'Alle Kategorien' : category?.name ?? 'Kategorie'
   const subtitle = editAll ? `${categories.length} Kategorien ausgewählt` : 'Kategorie'
   const previewStyle = useMemo(() => iconUrl ? {
@@ -295,6 +298,25 @@ export function CategoryInspector({
             ? <label className="field zone-slider"><span>Sichtbar ab<strong>{Math.round(commonShowAt * 100)} %</strong></span><input aria-label="Einblenden ab Zoom" type="range" min={10} max={400} step={5} value={Math.round(commonShowAt * 100)} onChange={(event) => update({ showAtZoom: Number(event.target.value) / 100 })} /></label>
             : <p className="category-bulk-hint">{showAtMixed ? 'Die Kategorien haben unterschiedliche Zoomstufen.' : `Automatisch: Die Punkte erscheinen, sobald die Zonen ausgeblendet werden (ab ${Math.round(zoneThreshold * 100)} %).`}</p>}
           <p className="category-bulk-hint">100 % entspricht der Gesamtansicht. Im Handy-Simulator prüfen.</p>
+        </section>
+
+        <section className="inspector-section" aria-label="Filterleiste">
+          <h3>Filterleiste</h3>
+          <label className="switch-row">
+            <span>
+              <strong>Eigene Symbolfarbe{chipColorMixed ? ' · Gemischt' : ''}</strong>
+              <small>Färbt das Symbol auf der Schaltfläche der Kategorie oben in der Besucherkarte, z. B. wenn ein weißes Symbol auf der hellen Schaltfläche nicht zu sehen ist.</small>
+            </span>
+            <input type="checkbox" checked={commonChipColor !== undefined} onChange={(event) => update({ chipIconColor: event.target.checked ? (commonColor ?? '#4F8F64') : undefined })} />
+            <i />
+          </label>
+          {commonChipColor !== undefined && <label className="field color-field">
+            <span>Symbolfarbe in der Filterleiste</span>
+            <div>
+              <input type="color" aria-label="Symbolfarbe in der Filterleiste" value={commonChipColor} onChange={(event) => update({ chipIconColor: event.target.value })} />
+              <code>{commonChipColor.toUpperCase()}</code>
+            </div>
+          </label>}
         </section>
 
         <section className="inspector-section">

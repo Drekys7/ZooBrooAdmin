@@ -61,6 +61,8 @@ const PackCategorySchema = z.object({
   shadowColor: ColorSchema.optional(),
   /** null removes an own zoom (points follow the zone switch again). */
   showAtZoom: z.number().finite().min(0.1).max(4).nullable().optional(),
+  /** Colour of the symbol in the visitors' category filter bar; null = as on the markers. */
+  chipIconColor: ColorSchema.nullable().optional(),
   visible: z.boolean().optional(),
   sortOrder: z.number().int().nonnegative().optional(),
   translations: z.record(LocaleCodeSchema, z.object({ name: z.string() }).partial().strict()).optional(),
@@ -231,13 +233,14 @@ export function applyContentPack(projectValue: MapProject, packValue: unknown, o
   }
 
   for (const entry of pack.categories ?? []) {
-    const { key, icon, translations, name, showAtZoom, ...style } = entry;
+    const { key, icon, translations, name, showAtZoom, chipIconColor, ...style } = entry;
     const existing = project.categories.find((category) => category.id === key);
     const fail = (error: unknown): never => { throw new Error(`Kategorie „${key}“: ${message(error)}`); };
     const patch: Partial<MapCategory> = { ...style };
     const iconId = optionalAsset(icon);
     if (iconId !== undefined) patch.defaultIconAssetId = iconId;
     if (showAtZoom !== undefined) patch.showAtZoom = showAtZoom ?? undefined;
+    if (chipIconColor !== undefined) patch.chipIconColor = chipIconColor ?? undefined;
     if (name !== undefined) patch.name = name;
     if (name !== undefined || translations) {
       patch.translations = mergeTranslations(existing?.translations, translations, project.defaultLocale, name === undefined ? undefined : { name });

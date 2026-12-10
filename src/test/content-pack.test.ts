@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyContentPack, contentPackFiles, describeContentPackChanges, exportContentPack, setBackground, type ApplyContentPackOptions } from '../application'
+import { applyContentPack, buildPublishedSnapshot, contentPackFiles, describeContentPackChanges, exportContentPack, setBackground, type ApplyContentPackOptions } from '../application'
 import { createEmptyProject, localizeItem, MapProjectSchema } from '../domain'
 
 const now = '2026-12-07T10:00:00.000Z'
@@ -152,6 +152,19 @@ describe('content pack', () => {
     const text = applyContentPack(withImage.project, { format: 'zoobroo-content-pack', version: 1, zones: [{ key: 'savanne', image: null }] }, options).project
     expect(text.mapSettings.zones?.labels[0]).not.toHaveProperty('imageAssetId')
     expect(() => applyContentPack(first, { format: 'zoobroo-content-pack', version: 1, zones: [{ key: 'savanne', image: 'asset:missing' }] }, options)).toThrow('Zone „savanne“: Unbekannte Datei „asset:missing“')
+  })
+
+  it('sets and removes the filter bar colour of a category and publishes it', () => {
+    const first = applyContentPack(base, pack, options).project
+    const coloured = applyContentPack(first, { format: 'zoobroo-content-pack', version: 1, categories: [{ key: 'animals', chipIconColor: '#2F7D59' }] }, options).project
+    expect(coloured.categories.find((category) => category.id === 'animals')?.chipIconColor).toBe('#2F7D59')
+    const published = buildPublishedSnapshot(coloured, 1, now, (id) => `https://example.org/${id}`)
+    expect(published.categories.find((category) => category.id === 'animals')?.chipIconColor).toBe('#2F7D59')
+    expect(published.categories.find((category) => category.id === 'food')).not.toHaveProperty('chipIconColor')
+    expect(exportContentPack(coloured).categories?.find((category) => category.key === 'animals')?.chipIconColor).toBe('#2F7D59')
+    const plain = applyContentPack(coloured, { format: 'zoobroo-content-pack', version: 1, categories: [{ key: 'animals', chipIconColor: null }] }, options).project
+    expect(plain.categories.find((category) => category.id === 'animals')?.chipIconColor).toBeUndefined()
+    expect(buildPublishedSnapshot(plain, 2, now, (id) => `https://example.org/${id}`).categories.find((category) => category.id === 'animals')).not.toHaveProperty('chipIconColor')
   })
 
   it('names the zone that does not fit', () => {

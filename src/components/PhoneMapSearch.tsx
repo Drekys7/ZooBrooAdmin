@@ -243,7 +243,7 @@ export function PhoneMapSearch({
               title={category.name}
               onClick={() => onToggleCategory(category.id)}
             >
-              {customIconUrl && !categoryColorizeIcon(category) ? <img
+              {customIconUrl && !categoryColorizeIcon(category) && !category.chipIconColor ? <img
                 className="map-client-categories__icon"
                 src={customIconUrl}
                 alt=""
@@ -251,7 +251,7 @@ export function PhoneMapSearch({
               /> : <span
                 className="map-client-categories__icon"
                 aria-hidden="true"
-                style={{ backgroundColor: category.color, WebkitMaskImage: `url("${iconUrl}")`, maskImage: `url("${iconUrl}")` } as CSSProperties}
+                style={{ backgroundColor: category.chipIconColor ?? category.color, WebkitMaskImage: `url("${iconUrl}")`, maskImage: `url("${iconUrl}")` } as CSSProperties}
               />}
               <span>{category.name}</span>
             </button>
