@@ -30,6 +30,13 @@
       "url": "http://127.0.0.1:5176"
     },
     {
+      "name": "client-live",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "C:/Users/ssbor/Documents/GitHub/ZoobrooClient", "run", "preview", "--", "--port", "5178", "--strictPort"],
+      "port": 5178,
+      "url": "http://127.0.0.1:5178"
+    },
+    {
       "name": "client",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["--prefix", "C:/Users/ssbor/Documents/GitHub/ZoobrooClient", "run", "dev"],
