@@ -122,9 +122,9 @@ describe("publishMap", () => {
     expect((await services.db.doc("zoos/zoo-nord/publications/1").get()).data()).toMatchObject({ projectId: "main", version: 1, publishedBy: "editor", draftRevision: 3 });
 
     // Level 2 = 1300 × 700 → 3 × 2 tiles, level 1 = 650 × 350 → 2 × 1, level 0 → 1, plus the preview.
-    const rasterFolder = decodeURIComponent(manifest.raster.previewUrl.slice(storageApi.length).split("?")[0]).replace(/\/preview\.jpg$/, "");
+    const rasterFolder = decodeURIComponent(manifest.raster.previewUrl.slice(storageApi.length).split("?")[0]).replace(/\/preview\.webp$/, "");
     const [files] = await bucket.getFiles({ prefix: `${rasterFolder}/` });
-    expect(files.map((file) => file.name.slice(rasterFolder.length + 1)).sort()).toEqual(["0/0/0.webp", "1/0/0.webp", "1/1/0.webp", "2/0/0.webp", "2/0/1.webp", "2/1/0.webp", "2/1/1.webp", "2/2/0.webp", "2/2/1.webp", "preview.jpg", "raster.json"]);
+    expect(files.map((file) => file.name.slice(rasterFolder.length + 1)).sort()).toEqual(["0/0/0.webp", "1/0/0.webp", "1/1/0.webp", "2/0/0.webp", "2/0/1.webp", "2/1/0.webp", "2/1/1.webp", "2/2/0.webp", "2/2/1.webp", "preview.webp", "raster.json"]);
     const [edgeTile] = await bucket.file(`${rasterFolder}/2/2/1.webp`).download();
     expect(await sharp(edgeTile).metadata()).toMatchObject({ format: "webp", width: 512, height: 512 });
 

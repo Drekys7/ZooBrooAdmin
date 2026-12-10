@@ -3,10 +3,15 @@ import { RASTER_PREVIEW_WIDTH, RASTER_TILE_SIZE, rasterZoomOffset } from "../../
 
 export type RasterFile = { path: string; bytes: Buffer; contentType: string };
 
+/** Rasters cut before transparency support have "preview.jpg" and no name in raster.json. */
+export const RASTER_PREVIEW_FILE = "preview.webp";
+export const LEGACY_RASTER_PREVIEW_FILE = "preview.jpg";
+
 /**
  * Cuts the map background into the tiles the visitor map loads: level `zoomOffset` is full
- * resolution, every level below halves it, level 0 fits into one 512 px tile. Plus a small JPEG
- * preview shown while tiles load. Same output as `npm run sync:admin` in the visitor client.
+ * resolution, every level below halves it, level 0 fits into one 512 px tile. Plus a small WebP
+ * preview shown while tiles load (WebP keeps transparency: outside the drawn map the page shows the
+ * map's background colour, never a white or black box). Same output as `npm run sync:admin` in the visitor client.
  *
  * Each level is decoded once into raw pixels; tiles are cut from that buffer, so a 8000 px map does
  * not decode the source again for every tile.
@@ -17,10 +22,10 @@ export async function cutRaster(
   height: number,
   write: (file: RasterFile) => Promise<void>,
   concurrency = 8,
-): Promise<{ zoomOffset: number; tiles: number }> {
+): Promise<{ zoomOffset: number; tiles: number; preview: string }> {
   const zoomOffset = rasterZoomOffset(width, height);
-  const preview = await sharp(source).resize({ width: RASTER_PREVIEW_WIDTH, withoutEnlargement: true }).jpeg({ quality: 82, mozjpeg: true }).toBuffer();
-  await write({ path: "preview.jpg", bytes: preview, contentType: "image/jpeg" });
+  const preview = await sharp(source).resize({ width: RASTER_PREVIEW_WIDTH, withoutEnlargement: true }).webp({ quality: 82, alphaQuality: 90 }).toBuffer();
+  await write({ path: RASTER_PREVIEW_FILE, bytes: preview, contentType: "image/webp" });
   let tiles = 0;
   for (let z = 0; z <= zoomOffset; z++) {
     const scale = 2 ** (z - zoomOffset);
@@ -46,7 +51,7 @@ export async function cutRaster(
     }
     await runLimited(jobs, concurrency);
   }
-  return { zoomOffset, tiles };
+  return { zoomOffset, tiles, preview: RASTER_PREVIEW_FILE };
 }
 
 /** Runs the jobs with at most `limit` at a time; the first failure rejects. */

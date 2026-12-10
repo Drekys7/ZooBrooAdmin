@@ -20,7 +20,7 @@ import { ZooSlugSchema } from "../../src/application/zoo-admin";
 import type { MapProject } from "../../src/domain/models";
 import { assembleDraft, DRAFT_PARTS, documentId, draftRevisionOf, type DraftPart } from "../../src/infrastructure/firebase/draft-document";
 import { memberRole, parse, signedIn, type Caller, type Services } from "./handlers";
-import { cutRaster, runLimited } from "./raster";
+import { cutRaster, LEGACY_RASTER_PREVIEW_FILE, runLimited } from "./raster";
 
 const PUBLISHER_ROLES = new Set(["owner", "admin", "editor"]);
 const IMMUTABLE = "public, max-age=31536000, immutable";
@@ -97,13 +97,14 @@ async function publishRaster(bucket: Bucket, zooId: string, backgroundAssetId: s
   const marker = `${folder}/raster.json`;
   if (await exists(bucket, marker)) {
     const [text] = await bucket.file(marker).download();
-    return { rasterId, folder, zoomOffset: Number((JSON.parse(text.toString("utf8")) as { zoomOffset: number }).zoomOffset) };
+    const stored = JSON.parse(text.toString("utf8")) as { zoomOffset: number; preview?: string };
+    return { rasterId, folder, zoomOffset: Number(stored.zoomOffset), preview: stored.preview ?? LEGACY_RASTER_PREVIEW_FILE };
   }
   const [background] = await download(bucket, source, backgroundAssetId);
-  const { zoomOffset, tiles } = await cutRaster(background, width, height, ({ path, bytes, contentType }) => save(bucket, `${folder}/${path}`, bytes, contentType));
+  const { zoomOffset, tiles, preview } = await cutRaster(background, width, height, ({ path, bytes, contentType }) => save(bucket, `${folder}/${path}`, bytes, contentType));
   // Written last: a raster with a marker is complete.
-  await save(bucket, marker, JSON.stringify({ width, height, zoomOffset, tiles }), "application/json");
-  return { rasterId, folder, zoomOffset };
+  await save(bucket, marker, JSON.stringify({ width, height, zoomOffset, tiles, preview }), "application/json");
+  return { rasterId, folder, zoomOffset, preview };
 }
 
 /**
@@ -154,7 +155,7 @@ export async function publishMap(services: Services, caller: Caller, data: unkno
     sha256: checksum,
     raster: {
       sourceAssetId: snapshot.background.assetId,
-      previewUrl: url(`${raster.folder}/preview.jpg`),
+      previewUrl: url(`${raster.folder}/${raster.preview}`),
       tileUrl: url(`${raster.folder}/{z}/{x}/{y}.webp`),
       tileSize: RASTER_TILE_SIZE,
       minNativeZoom: -raster.zoomOffset,

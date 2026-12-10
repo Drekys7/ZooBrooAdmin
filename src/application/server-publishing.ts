@@ -9,7 +9,7 @@ import { ZooIdSchema } from "./zoo-id";
  *   zoos/{zooId}/published/manifest.json                      pointer to the live version (no-cache)
  *   zoos/{zooId}/published/versions/{version}/map-{sha}.json  PublishedZooMap of that version
  *   zoos/{zooId}/published/media/{draft upload path}           copies of the used draft files
- *   zoos/{zooId}/published/rasters/{rasterId}/…               preview.jpg and {z}/{x}/{y}.webp tiles
+ *   zoos/{zooId}/published/rasters/{rasterId}/…               preview.webp (older rasters preview.jpg) and {z}/{x}/{y}.webp tiles
  *
  *   maps/{slug}/manifest.json                                 the same manifest, found by the public address /{slug}
  *
