@@ -49,6 +49,26 @@ it('updates the visitor zoom threshold under all zones', () => {
   expect(change).toHaveBeenLastCalledWith({ ...DEFAULT_ZONES, hideOverlapping: true })
 })
 
+it('switches the lettering outline on with a visible width and then offers width and colour', () => {
+  const change = vi.fn()
+  const view = (settings: typeof DEFAULT_ZONES) => <ZoneInspector settings={settings} selection={{ zoneIds: [], category: ALL_ZONES_ID }} locale="de" defaultLocale="de" {...inspectorProps} onChange={change}/>
+  const ui = render(view(DEFAULT_ZONES))
+  const outline = ui.getByRole('checkbox', { name: 'Bildkontur' })
+  expect(outline).not.toBeChecked()
+  expect(ui.queryByRole('slider', { name: 'Stärke der Bildkontur' })).toBeNull()
+  fireEvent.click(outline)
+  const switchedOn = change.mock.lastCall?.[0]
+  expect(switchedOn.appearance.imageOutlineWidth).toBe(2)
+  ui.rerender(view(switchedOn))
+  expect(ui.getByRole('checkbox', { name: 'Bildkontur' })).toBeChecked()
+  fireEvent.change(ui.getByRole('slider', { name: 'Stärke der Bildkontur' }), { target: { value: '4' } })
+  expect(change.mock.lastCall?.[0].appearance.imageOutlineWidth).toBe(4)
+  fireEvent.input(ui.getByLabelText('Farbe der Bildkontur'), { target: { value: '#123456' } })
+  expect(change.mock.lastCall?.[0].appearance.imageOutlineColor).toBe('#123456')
+  fireEvent.click(ui.getByRole('checkbox', { name: 'Bildkontur' }))
+  expect(change.mock.lastCall?.[0].appearance.imageOutlineWidth).toBe(0)
+})
+
 it('styles zones per category in the editor and selects all zones of a category', async () => {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)

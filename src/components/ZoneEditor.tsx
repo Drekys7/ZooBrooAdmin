@@ -118,6 +118,9 @@ function OverrideFields({ base, values, mixed, onChange, onReset, resetLabel }: 
   </>
 }
 
+/** Width a newly switched-on lettering outline starts with. */
+const DEFAULT_ZONE_IMAGE_OUTLINE_WIDTH = 2
+
 /** Outline along the shape of a lettering picture; text signs keep their border settings. */
 function ImageOutlineFields({ value, mixed, inherited, onChange }: {
   value: ZoneImageOutline
@@ -129,13 +132,18 @@ function ImageOutlineFields({ value, mixed, inherited, onChange }: {
   const width = value.imageOutlineWidth ?? 0
   const note = (key: 'imageOutlineWidth' | 'imageOutlineColor') => mixed?.has(key) ? ' · Gemischt' : inherited?.(key) ? ' · übernommen' : ''
   return <div className="zone-outline-fields">
-    <label className="field zone-slider"><span>Bildkontur{note('imageOutlineWidth')}<strong>{width ? `${width}px` : 'aus'}</strong></span>
-      <input aria-label="Bildkontur" type="range" min={0} max={6} step={0.5} value={width} onChange={(event) => onChange({ imageOutlineWidth: Number(event.target.value) })}/>
+    <label className="switch-row"><span>Bildkontur{note('imageOutlineWidth')}</span>
+      <input type="checkbox" checked={width > 0} onChange={(event) => onChange({ imageOutlineWidth: event.target.checked ? DEFAULT_ZONE_IMAGE_OUTLINE_WIDTH : 0 })}/><i/>
     </label>
-    {width > 0 && <label className="zone-color"><span>Farbe der Bildkontur{note('imageOutlineColor')}</span>
-      <input type="color" aria-label="Farbe der Bildkontur" value={value.imageOutlineColor ?? DEFAULT_ZONE_IMAGE_OUTLINE_COLOR} onChange={(event) => onChange({ imageOutlineColor: event.target.value })}/>
-    </label>}
-    <p className="zone-help">Nur für Schriftzüge als Bild: Kontur entlang der Form des Bildes (Buchstaben, Plaketten, Logos). Textschilder nutzen Konturfarbe und Konturstärke.</p>
+    {width > 0 && <>
+      <label className="field zone-slider"><span>Stärke der Bildkontur<strong>{width}px</strong></span>
+        <input aria-label="Stärke der Bildkontur" type="range" min={0.5} max={6} step={0.5} value={width} onChange={(event) => onChange({ imageOutlineWidth: Number(event.target.value) })}/>
+      </label>
+      <label className="zone-color"><span>Farbe der Bildkontur{note('imageOutlineColor')}</span>
+        <input type="color" aria-label="Farbe der Bildkontur" value={value.imageOutlineColor ?? DEFAULT_ZONE_IMAGE_OUTLINE_COLOR} onChange={(event) => onChange({ imageOutlineColor: event.target.value })}/>
+      </label>
+    </>}
+    <p className="zone-help">Nur für Schriftzüge als Bild: Kontur entlang der Form des Bildes (Buchstaben, Plaketten, Logos). Weiß auf weißen Plaketten fällt kaum auf: für eine sichtbare Kontur eine dunkle Farbe wählen. Textschilder nutzen Konturfarbe und Konturstärke.</p>
   </div>
 }
 
