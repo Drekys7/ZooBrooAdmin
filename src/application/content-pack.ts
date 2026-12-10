@@ -63,6 +63,8 @@ const PackCategorySchema = z.object({
   showAtZoom: z.number().finite().min(0.1).max(4).nullable().optional(),
   /** Colour of the symbol in the visitors' category filter bar; null = as on the markers. */
   chipIconColor: ColorSchema.nullable().optional(),
+  /** Size of that symbol relative to the default (1). */
+  chipIconScale: z.number().finite().min(0.5).max(2).optional(),
   visible: z.boolean().optional(),
   sortOrder: z.number().int().nonnegative().optional(),
   translations: z.record(LocaleCodeSchema, z.object({ name: z.string() }).partial().strict()).optional(),

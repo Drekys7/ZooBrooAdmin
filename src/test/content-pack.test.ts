@@ -156,10 +156,11 @@ describe('content pack', () => {
 
   it('sets and removes the filter bar colour of a category and publishes it', () => {
     const first = applyContentPack(base, pack, options).project
-    const coloured = applyContentPack(first, { format: 'zoobroo-content-pack', version: 1, categories: [{ key: 'animals', chipIconColor: '#2F7D59' }] }, options).project
-    expect(coloured.categories.find((category) => category.id === 'animals')?.chipIconColor).toBe('#2F7D59')
+    const coloured = applyContentPack(first, { format: 'zoobroo-content-pack', version: 1, categories: [{ key: 'animals', chipIconColor: '#2F7D59', chipIconScale: 1.4 }] }, options).project
+    expect(coloured.categories.find((category) => category.id === 'animals')).toMatchObject({ chipIconColor: '#2F7D59', chipIconScale: 1.4 })
     const published = buildPublishedSnapshot(coloured, 1, now, (id) => `https://example.org/${id}`)
-    expect(published.categories.find((category) => category.id === 'animals')?.chipIconColor).toBe('#2F7D59')
+    expect(published.categories.find((category) => category.id === 'animals')).toMatchObject({ chipIconColor: '#2F7D59', chipIconScale: 1.4 })
+    expect(published.categories.find((category) => category.id === 'food')).not.toHaveProperty('chipIconScale')
     expect(published.categories.find((category) => category.id === 'food')).not.toHaveProperty('chipIconColor')
     expect(exportContentPack(coloured).categories?.find((category) => category.key === 'animals')?.chipIconColor).toBe('#2F7D59')
     const plain = applyContentPack(coloured, { format: 'zoobroo-content-pack', version: 1, categories: [{ key: 'animals', chipIconColor: null }] }, options).project

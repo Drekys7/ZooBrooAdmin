@@ -168,6 +168,31 @@ function IconContentScaleField({
   )
 }
 
+/** Size of the category's symbol on its button in the visitors' filter bar (1 = default). */
+function ChipScaleField({ value, mixed, onChange }: { value: number; mixed: boolean; onChange: (value: number) => void }) {
+  const [draft, setDraft] = useState(value)
+  useEffect(() => setDraft(value), [value])
+  return (
+    <label className="field category-scale-field">
+      <span><span>Symbolgröße in der Filterleiste</span><strong>{mixed && draft === value ? 'Gemischt' : `${Math.round(draft * 100)}%`}</strong></span>
+      <input
+        type="range"
+        min="0.5"
+        max="2"
+        step="0.05"
+        value={draft}
+        onChange={(event) => {
+          const next = Number(event.target.value)
+          setDraft(next)
+          onChange(next)
+        }}
+        aria-label="Symbolgröße in der Filterleiste"
+      />
+      <small><span>50%</span><span>200%</span></small>
+    </label>
+  )
+}
+
 function ShadowRangeField({
   label,
   value,
@@ -261,6 +286,9 @@ export function CategoryInspector({
   const chipColors = new Set(selectedCategories.map((entry) => entry.chipIconColor))
   const chipColorMixed = chipColors.size > 1
   const commonChipColor = chipColorMixed ? undefined : selectedCategories[0]?.chipIconColor
+  const chipScales = new Set(selectedCategories.map((entry) => entry.chipIconScale ?? 1))
+  const chipScaleMixed = chipScales.size > 1
+  const commonChipScale = selectedCategories[0]?.chipIconScale ?? 1
   const iconUrl = commonIconId ? assetUrls[commonIconId] : undefined
   const update =(patch: Partial<MapCategory>) => editAll ? onUpdateAll(patch) : category && onUpdateCategory(category.id, patch)
   const title = editAll ? 'Alle Kategorien' : category?.name ?? 'Kategorie'
@@ -300,24 +328,6 @@ export function CategoryInspector({
           <p className="category-bulk-hint">100 % entspricht der Gesamtansicht. Im Handy-Simulator prüfen.</p>
         </section>
 
-        <section className="inspector-section" aria-label="Filterleiste">
-          <h3>Filterleiste</h3>
-          <label className="switch-row">
-            <span>
-              <strong>Eigene Symbolfarbe{chipColorMixed ? ' · Gemischt' : ''}</strong>
-              <small>Färbt das Symbol auf der Schaltfläche der Kategorie oben in der Besucherkarte, z. B. wenn ein weißes Symbol auf der hellen Schaltfläche nicht zu sehen ist.</small>
-            </span>
-            <input type="checkbox" checked={commonChipColor !== undefined} onChange={(event) => update({ chipIconColor: event.target.checked ? (commonColor ?? '#4F8F64') : undefined })} />
-            <i />
-          </label>
-          {commonChipColor !== undefined && <label className="field color-field">
-            <span>Symbolfarbe in der Filterleiste</span>
-            <div>
-              <input type="color" aria-label="Symbolfarbe in der Filterleiste" value={commonChipColor} onChange={(event) => update({ chipIconColor: event.target.value })} />
-              <code>{commonChipColor.toUpperCase()}</code>
-            </div>
-          </label>}
-        </section>
 
         <section className="inspector-section">
           <h3>Markierung</h3>
@@ -462,6 +472,27 @@ export function CategoryInspector({
               </div>
             </label>
           </div>
+        </section>
+
+        <section className="inspector-section" aria-label="Filterleiste">
+          <h3>Filterleiste</h3>
+          <p className="category-bulk-hint">Die Schaltfläche der Kategorie oben in der Besucherkarte, mit der Besucher ihre Punkte ein- und ausblenden.</p>
+          <ChipScaleField value={commonChipScale} mixed={chipScaleMixed} onChange={(chipIconScale) => update({ chipIconScale })} />
+          <label className="switch-row">
+            <span>
+              <strong>Eigene Symbolfarbe{chipColorMixed ? ' · Gemischt' : ''}</strong>
+              <small>Färbt das Symbol auf der Schaltfläche, z. B. wenn ein weißes Symbol auf der hellen Schaltfläche nicht zu sehen ist.</small>
+            </span>
+            <input type="checkbox" checked={commonChipColor !== undefined} onChange={(event) => update({ chipIconColor: event.target.checked ? (commonColor ?? '#4F8F64') : undefined })} />
+            <i />
+          </label>
+          {commonChipColor !== undefined && <label className="field color-field">
+            <span>Symbolfarbe in der Filterleiste</span>
+            <div>
+              <input type="color" aria-label="Symbolfarbe in der Filterleiste" value={commonChipColor} onChange={(event) => update({ chipIconColor: event.target.value })} />
+              <code>{commonChipColor.toUpperCase()}</code>
+            </div>
+          </label>}
         </section>
       </div>
       {(onSelectItems || !editAll) && <div className="inspector-actions category-inspector-actions">

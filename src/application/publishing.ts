@@ -114,6 +114,7 @@ export function buildPublishedSnapshot(
       shadowOpacity: categoryShadowOpacity(category),
       shadowColor: categoryShadowColor(category),
       ...(category.chipIconColor ? { chipIconColor: category.chipIconColor } : {}),
+      ...(category.chipIconScale !== undefined && category.chipIconScale !== 1 ? { chipIconScale: category.chipIconScale } : {}),
       ...(category.showAtZoom !== undefined ? { showAtZoom: category.showAtZoom } : {}),
       visible: category.visible,
       sortOrder: category.sortOrder,
