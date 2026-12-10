@@ -91,8 +91,10 @@ function download(bucket: Bucket, path: string, assetId: string) {
  * Tiles of the background, shared by every version that uses the same file and size. A draft upload
  * path never gets new bytes, so it identifies the image without downloading it again.
  */
-async function publishRaster(bucket: Bucket, zooId: string, backgroundAssetId: string, source: string, width: number, height: number) {
-  const rasterId = sha256(`${source}\n${width}x${height}`).slice(0, 20);
+async function publishRaster(bucket: Bucket, zooId: string, backgroundAssetId: string, source: string, width: number, height: number, backgroundColor: string) {
+  // The background colour is part of the tiles (partly transparent pixels are mixed with it), so a
+  // new colour cuts a new raster.
+  const rasterId = sha256(`${source}\n${width}x${height}\n${backgroundColor.toUpperCase()}`).slice(0, 20);
   const folder = rasterFolder(zooId, rasterId);
   const marker = `${folder}/raster.json`;
   if (await exists(bucket, marker)) {
@@ -101,7 +103,7 @@ async function publishRaster(bucket: Bucket, zooId: string, backgroundAssetId: s
     return { rasterId, folder, zoomOffset: Number(stored.zoomOffset), preview: stored.preview ?? LEGACY_RASTER_PREVIEW_FILE };
   }
   const [background] = await download(bucket, source, backgroundAssetId);
-  const { zoomOffset, tiles, preview } = await cutRaster(background, width, height, ({ path, bytes, contentType }) => save(bucket, `${folder}/${path}`, bytes, contentType));
+  const { zoomOffset, tiles, preview } = await cutRaster(background, width, height, ({ path, bytes, contentType }) => save(bucket, `${folder}/${path}`, bytes, contentType), 8, backgroundColor);
   // Written last: a raster with a marker is complete.
   await save(bucket, marker, JSON.stringify({ width, height, zoomOffset, tiles, preview }), "application/json");
   return { rasterId, folder, zoomOffset, preview };
@@ -127,7 +129,7 @@ export async function publishMap(services: Services, caller: Caller, data: unkno
 
   const { revision, project } = await readDraft(services, input.zooId, input.projectId, input.expectedDraftRevision);
   const { media, backgroundSource } = await publishMedia(services, bucket, input.zooId, project);
-  const raster = await publishRaster(bucket, input.zooId, project.backgroundAssetId!, backgroundSource, project.backgroundWidth!, project.backgroundHeight!);
+  const raster = await publishRaster(bucket, input.zooId, project.backgroundAssetId!, backgroundSource, project.backgroundWidth!, project.backgroundHeight!, project.backgroundColor);
 
   // A failed run leaves a gap in the numbers, never two versions with the same number.
   const version = await db.runTransaction(async (transaction) => {

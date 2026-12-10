@@ -22,9 +22,14 @@ export async function cutRaster(
   height: number,
   write: (file: RasterFile) => Promise<void>,
   concurrency = 8,
+  backgroundColor?: string,
 ): Promise<{ zoomOffset: number; tiles: number; preview: string }> {
   const zoomOffset = rasterZoomOffset(width, height);
-  const preview = await sharp(source).resize({ width: RASTER_PREVIEW_WIDTH, withoutEnlargement: true }).webp({ quality: 82, alphaQuality: 90 }).toBuffer();
+  const background = parseHexColor(backgroundColor);
+  const previewRaw = await sharp(source).resize({ width: RASTER_PREVIEW_WIDTH, withoutEnlargement: true }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  if (background) flattenPartialAlpha(previewRaw.data, previewRaw.info.channels, background);
+  const preview = await sharp(previewRaw.data, { raw: { width: previewRaw.info.width, height: previewRaw.info.height, channels: previewRaw.info.channels } })
+    .webp({ quality: 82, alphaQuality: 90 }).toBuffer();
   await write({ path: RASTER_PREVIEW_FILE, bytes: preview, contentType: "image/webp" });
   let tiles = 0;
   for (let z = 0; z <= zoomOffset; z++) {
@@ -32,6 +37,7 @@ export async function cutRaster(
     const levelWidth = Math.ceil(width * scale);
     const levelHeight = Math.ceil(height * scale);
     const { data, info } = await sharp(source).resize(levelWidth, levelHeight, { fit: "fill" }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    if (background) flattenPartialAlpha(data, info.channels, background);
     const raw = { width: info.width, height: info.height, channels: info.channels };
     const jobs: Array<() => Promise<void>> = [];
     for (let x = 0; x < Math.ceil(levelWidth / RASTER_TILE_SIZE); x++) {
@@ -52,6 +58,36 @@ export async function cutRaster(
     await runLimited(jobs, concurrency);
   }
   return { zoomOffset, tiles, preview: RASTER_PREVIEW_FILE };
+}
+
+type Rgb = { r: number; g: number; b: number };
+
+function parseHexColor(value: string | undefined): Rgb | null {
+  const match = /^#?([0-9a-f]{6})$/i.exec(value?.trim() ?? "");
+  if (!match) return null;
+  const hex = parseInt(match[1]!, 16);
+  return { r: (hex >> 16) & 255, g: (hex >> 8) & 255, b: hex & 255 };
+}
+
+/**
+ * Partly transparent pixels of the map art (semi-transparent fills such as an area drawn with
+ * reduced opacity, smoothed edges) are mixed with the map's background colour and made opaque;
+ * fully transparent pixels stay transparent. On the page this looks exactly like the transparent
+ * picture over that colour, but the visitor map stacks the preview, the previous zoom level and the
+ * new tiles while loading: semi-transparent pixels would turn darker with every layer and show tile
+ * edges of a different shade. Works in place on unpremultiplied RGBA (sharp's raw output).
+ */
+export function flattenPartialAlpha(data: Buffer, channels: number, background: Rgb): void {
+  if (channels < 4) return;
+  for (let i = 0; i < data.length; i += channels) {
+    const alpha = data[i + 3]!;
+    if (alpha === 0 || alpha === 255) continue;
+    const k = alpha / 255;
+    data[i] = Math.round(data[i]! * k + background.r * (1 - k));
+    data[i + 1] = Math.round(data[i + 1]! * k + background.g * (1 - k));
+    data[i + 2] = Math.round(data[i + 2]! * k + background.b * (1 - k));
+    data[i + 3] = 255;
+  }
 }
 
 /** Runs the jobs with at most `limit` at a time; the first failure rejects. */
