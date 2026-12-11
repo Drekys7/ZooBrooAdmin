@@ -4,6 +4,7 @@ import {
   LocaleCodeSchema,
   MarkerOverridesSchema,
   MarkerStyleSchema,
+  PhotoCreditSchema,
   type Asset,
   type AssetKind,
   type MapCategory,
@@ -80,6 +81,11 @@ const PackItemSchema = z.object({
   icon: FileRefSchema.nullable().optional(),
   /** Replaces the photo gallery; the first image is the cover. */
   images: z.array(FileRefSchema).optional(),
+  /**
+   * Photo credits (author, source, licence, changes) per image of `images` (same file reference).
+   * Shown under the photo on the visitor map; needed for CC BY / CC BY-SA photos.
+   */
+  imageCredits: z.record(FileRefSchema, PhotoCreditSchema.strict()).optional(),
   /** Replaces all facts of the point. */
   facts: z.array(PackFactSchema).optional(),
   visible: z.boolean().optional(),
@@ -279,6 +285,15 @@ export function applyContentPack(projectValue: MapProject, packValue: unknown, o
       const ids = entry.images.map(assetId);
       patch.imageAssetIds = ids;
       patch.imageAssetId = ids[0] ?? null;
+    }
+    if (entry.imageCredits) {
+      // Keyed by asset id like in the editor; credits of other photos of the point stay.
+      const credits = { ...(existing?.imageCredits ?? {}) };
+      for (const [ref, credit] of Object.entries(entry.imageCredits)) {
+        if (!ref.startsWith("asset:") && !entry.images?.includes(ref)) fail(`Bildnachweis für „${ref}“: dieses Bild steht nicht unter „images“.`);
+        credits[assetId(ref)] = credit;
+      }
+      patch.imageCredits = credits;
     }
     if (entry.facts) patch.facts = entry.facts.map((fact, index) => packFact(fact, `${key}-fact-${index + 1}`, project.defaultLocale, optionalAsset(fact.icon) ?? null));
     const base = { title: entry.title, subtitle: entry.subtitle, description: entry.description };
@@ -500,6 +515,9 @@ export function exportContentPack(project: MapProject): ContentPack {
         position: position(item),
         icon: asset(item.iconAssetId),
         images: (item.imageAssetIds?.length ? item.imageAssetIds : item.imageAssetId ? [item.imageAssetId] : []).map((id) => `asset:${id}`),
+        imageCredits: item.imageCredits && Object.keys(item.imageCredits).length
+          ? Object.fromEntries(Object.entries(item.imageCredits).map(([id, credit]) => [`asset:${id}`, credit]))
+          : undefined,
         facts: item.facts.map((fact) => withoutUndefinedFields({ key: fact.id, ...text({ label: fact.label, value: fact.value }, fact.translations), icon: asset(fact.iconAssetId), translations: others(fact.translations) })),
         visible: item.visible,
         markerOverrides: item.markerOverrides ?? undefined,

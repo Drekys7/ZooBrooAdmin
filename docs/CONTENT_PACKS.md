@@ -74,7 +74,7 @@ Unbekannte Felder werden abgelehnt (Tippfehler fallen sofort auf).
 
 ### Punkte (`items[]`)
 
-`key` (Pflicht), für neue Punkte zusätzlich `category`, `title`, `position`. Optional: `subtitle` (nicht bei Tieren), `description`, `icon` (eigenes Symbol; `null` entfernt es), `images` (ersetzt die Galerie, erstes Bild = Titelbild), `facts` (ersetzt alle Fakten; je Fakt `label`, `value`, optional `key`, `icon`, `translations`), `visible`, `markerOverrides`, `translations`.
+`key` (Pflicht), für neue Punkte zusätzlich `category`, `title`, `position`. Optional: `subtitle` (nicht bei Tieren), `description`, `icon` (eigenes Symbol; `null` entfernt es), `images` (ersetzt die Galerie, erstes Bild = Titelbild), `imageCredits` (Bildnachweis je Bild aus `images`, gleicher Dateipfad als Schlüssel: `{ "author", "source", "license", "licenseUrl", "changes" }`, Links mit `https://`; erscheint in der Besucherkarte unter dem Foto – bei CC BY / CC BY-SA Pflicht), `facts` (ersetzt alle Fakten; je Fakt `label`, `value`, optional `key`, `icon`, `translations`), `visible`, `markerOverrides`, `translations`.
 
 Texte ohne `translations` gehören zur Hauptsprache der Karte (meist `de`). `translations` ergänzt weitere Sprachen; vorhandene Übersetzungen anderer Sprachen bleiben erhalten.
 

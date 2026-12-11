@@ -168,6 +168,18 @@ describe('content pack', () => {
     expect(buildPublishedSnapshot(plain, 2, now, (id) => `https://example.org/${id}`).categories.find((category) => category.id === 'animals')).not.toHaveProperty('chipIconColor')
   })
 
+  it('stores photo credits with the photos and exports them again', () => {
+    const credit = { author: 'Diego Delso', source: 'https://commons.wikimedia.org/wiki/File:Hyena.jpg', license: 'CC BY-SA 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0', changes: 'Quadratisch zugeschnitten' }
+    const first = applyContentPack(base, pack, options).project
+    const { project } = applyContentPack(first, { format: 'zoobroo-content-pack', version: 1, items: [{ key: 'kiosk', images: ['fotos/hyaene.jpg'], imageCredits: { 'fotos/hyaene.jpg': credit } }] }, options)
+    expect(project.items.find((item) => item.id === 'kiosk')?.imageCredits).toEqual({ 'file:fotos/hyaene.jpg': credit })
+    const published = buildPublishedSnapshot(project, 1, now, (id) => `https://example.org/${id}`)
+    expect(published.items.find((item) => item.id === 'kiosk')?.imageCredits).toEqual({ 'file:fotos/hyaene.jpg': credit })
+    expect(exportContentPack(project).items?.find((item) => item.key === 'kiosk')?.imageCredits).toEqual({ 'asset:file:fotos/hyaene.jpg': credit })
+    expect(() => applyContentPack(first, { format: 'zoobroo-content-pack', version: 1, items: [{ key: 'kiosk', images: ['a.jpg'], imageCredits: { 'b.jpg': credit } }] }, options)).toThrow('Bildnachweis für „b.jpg“')
+    expect(() => applyContentPack(first, { format: 'zoobroo-content-pack', version: 1, items: [{ key: 'kiosk', images: ['a.jpg'], imageCredits: { 'a.jpg': { ...credit, licenseUrl: 'http://x' } } }] }, options)).toThrow()
+  })
+
   it('names the zone that does not fit', () => {
     const run = (zones: unknown[], extra: Record<string, unknown> = {}) => () => applyContentPack(base, { format: 'zoobroo-content-pack', version: 1, zones, ...extra }, options)
     expect(run([{ key: 'a', title: 'A' }])).toThrow('Zone „a“: Neue Zonen brauchen')

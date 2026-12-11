@@ -59,6 +59,7 @@ export const UpdateItemInputSchema = z.object({
       iconAssetId: NullableIdSchema,
       imageAssetId: NullableIdSchema,
       imageAssetIds: z.array(EntityIdSchema),
+      imageCredits: MapItemSchema.shape.imageCredits,
       colorOverride: z.string().regex(/^#[0-9a-f]{6}$/i).nullable(),
       markerOverrides: MarkerOverridesSchema.nullable(),
       position: RawPositionSchema,
