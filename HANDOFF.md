@@ -4,7 +4,7 @@
 > **Новый чат:** прочитай этот файл целиком перед началом работы.
 > **В конце сессии:** обнови разделы «Текущая задача», «Следующие шаги», «Журнал сессий».
 
-Последнее обновление: 2026-12-10
+Последнее обновление: 2026-12-13
 
 ---
 
@@ -88,6 +88,76 @@
 - Генератор пишет `osnabrueck-fotos.json`: 10 точек, только `images` и `imageCredits`, `changes` = «Quadratisch zugeschnitten und verkleinert». Те же фото попадают и в полный пакет.
 - Подпись в клиенте выводится как «© автор · лицензия»; это уже было.
 - **Загрузить в `zoobros-dev` (делает владелец):** сначала выложить админку не нужно, CLI работает из репозитория. Команда: `upload-zoobros-dev.ps1 -Paket osnabrueck-fotos.json`, затем «Veröffentlichen».
+
+**Часы работы и описания точек (2026-12-13, решение владельца: актуальнее — сайт, заполнить с сайта по максимуму):**
+
+Источники:
+- **Сайт зоопарка** (основной). Страницы:
+  - «Gastronomie & Shops»;
+  - «Tickets & Öffnungszeiten» — зима 02.11.2026–21.03.2027;
+  - «Spielwelten»;
+  - «Inklusion & Barrierefreiheit»;
+  - «Häufige Fragen»;
+  - 11 страниц Tierwelten.
+- **Флаер** `Digitaler_Flyer_DIN_Lang_5.Auflage_260731.pdf` (Lageplan Sommer 2026). Летние часы идут в описание как «Im Sommer: …»; для Zoo-Döner других данных нет.
+
+Тексты лежат в `infos.mjs` рядом с генератором (`INFOS`, `ONLY_WORLD_TEXT`).
+- **Часы** — факты по группам дней, например «Mo.–Fr.» / «09:30–15:00 Uhr», со значком `icons/uhr.svg` и переводом на английский. Короткие строки помещаются в маленькое окно без обрезки, поэтому правка CSS клиента не понадобилась.
+- **Описания** — короткий пересказ сайта своими словами, не копия.
+- **Переименование:**
+  - `kiosks-m3` → «Kiosk „Giraffenhütte“»;
+  - `playground-familien` → «Thomas Philipps Familienspielplatz».
+
+Пакет `osnabrueck-infos.json` (75 точек, только title/description/facts); полный пакет тоже обновлён.
+- **Еда и магазины:** 10 точек.
+- **Baumhaus:** ресторан и спортплощадка.
+- **Familienspielplatz.**
+- **Haupteingang:** часы, парковка, автобус, E-Mobile, собаки, запреты, телефон на случай ЧП.
+- **«Toilette für alle»:** код доступа, Euroschlüssel.
+- **7 Wickelraum.**
+- **53 животных:** 34 со сведениями о виде и Tierwelt, 19 только с общим текстом Tierwelt: Zebra, Rotbüffel, Drill, Tüpfelhyäne, Meerkatze, Erdmännchen, Zebramanguste, Strauß, Impala, Großer Kudu, Polarfuchs, Streifenskunk, Baumstachler, Schneeeule, Vielfraß, Siamang, Skalar, Watvogel, Ara.
+- **Без описания** (на сайте ничего нет):
+  - 3 Stillmöglichkeit;
+  - 2 Nebenausgang;
+  - Schaf.
+
+На живой карте (версия 10) правок владельца у этих точек нет. Схема пакета проверена; на эмуляторах и в браузере не проверялось.
+
+**Открытые вопросы:**
+- **Brez'n:** во флаере «Mo.+ Fr. 11:00–17:00», похоже на опечатку.
+- **Ara — решено 2026-12-13:** фото заменено на Soldatenara («Ara militaris -London Zoo-8a.jpg», neiljs, CC BY 2.0, `fotos-commons/soldatenara.jpg`); в описании «Hier leben Soldatenaras». Рисунок маркера на плане остаётся красным ара.
+- **Watvogel — решено 2026-12-13:** фото Großer Brachvogel оставлено. На рисунке плана клюв загнут вниз и есть полоса на темени, а у Säbelschnäbler клюв загнут вверх и окрас чёрно-белый.
+- **Meerkatze:** на сайте упоминается «Diana-Meerkatzen-Haus» в Takamanda, фото — Weißscheitelmangabe.
+- **Safari-Shop:** на сайте он «Eingang Takamanda», у нас «bei Manitoba» (по плану).
+- **Профиль зоопарка:** пакет не умеет `openingHours`, общие часы владелец задаёт в «Zooprofil».
+- **Нет точек на карте:**
+  - Dino-Zentrale / VR-Experience у Löwen-Rondell;
+  - дефибриллятор у Wirtschaftshof напротив Tetra-Aquarium;
+  - Spielplatz Wasserwelten.
+
+**Фото с сайта зоопарка (2026-12-13, решение владельца):** фото животных с сайта зоопарка берём для карточек. Маркеры на карте остаются рисунками с плана.
+- Фото показываются в маленьком окне после клика и в большом окне с описанием. Обе карточки берут фото из `images`; большое окно почти квадратное, поэтому фото обрезаны 1:1.
+- **Источник:** 11 страниц Tierwelten, слайдер `.media-gallery__item`, ссылка lightbox, 2560×1920 и больше.
+- **Файлы:** папка пакета, подпапка `fotos-zoo/`:
+  - `original/` — исходники;
+  - `<имя>.jpg` — 45 квадратов до 1200 px, всего 7,7 МБ;
+  - `quellen.json` — путь на сайте;
+  - `uebersicht.png` — обзорный лист.
+- **Обрезка:** sharp `attention`; у Baumstachler, Biber, Streifenskunk и Polarfuchs центр кадра задан вручную.
+- **Сопоставление по вольеру** (название на карте → вид на сайте):
+  - Westlicher Flachlandgorilla → Schimpanse;
+  - Meerkatze → Weißscheitelmangabe;
+  - Lama → Vikunja;
+  - Makak → Schweinsaffe;
+  - Polarwolf → Hudson Bay-Wolf;
+  - Kanadischer Biber → Europäischer Biber;
+  - Braunbär → Hybridbär;
+  - Fuchs → Silberfuchs.
+- **Waschbär:** на сайте нашлось фото енота (Kajanaland). Взято оно вместо фото с Commons.
+- **Итого:** 45 фото зоопарка без подписи и 9 фото с Commons с подписью. `osnabrueck-fotos.json` заменяет галерею у всех 54 животных; полный пакет тоже с фото. Схема пакета проверена.
+- **Осталось:**
+  - владелец загружает пакет и публикует;
+  - подтвердить у зоопарка использование их фото и при желании подпись «© Zoo Osnabrück». Для подписи в `PhotoCreditSchema` обязательны `source`/`licenseUrl` с `https`.
 
 **Пакет Оснабрюка загружен в `zoobros-dev` (2026-12-08):** владелец запустил `upload-zoobros-dev.ps1` (зоопарк `zoo-osna-test`, ключ `.env.cli`): `plan` — подложка, 10 категорий, 91 точка, 88 файлов; `apply` — «Entwurf gespeichert». Владелец проверил в редакторе, внёс пару правок и опубликовал. Версия 1 доступна по **https://zoobros-dev.web.app/zoo-osna-test** (slug = zooId; проверено: `publicMaps/zoo-osna-test`, `maps/zoo-osna-test/manifest.json`, страница 200).
 
@@ -404,6 +474,15 @@ Git: `C:\Users\ssbor\AppData\Local\GitHubDesktop\app-<версия>\resources\ap
 - Домен выбрать **до печати QR-кодов**; после этого меняется только хостинг за ним.
 
 ### Вопросы к Zoo Osnabrück (предложены 2026-12-06, ещё не отправлены)
+**Полный актуальный список (2026-12-13), по-немецки, готов к отправке:** `Fragen-an-den-Zoo.md` в папке пакета (`Downloads\Telegram Desktop\Lageplan-261127-zoobroo\`). Разделы:
+1. права и подписи к фото;
+2. виды животных (Meerkatze, Gorilla/Schimpanse, Watvogel, Ara, Schaf, Ziegen и др.) и животные с сайта, которых нет на плане;
+3. тексты для 21 животного;
+4. часы (Brez'n, Baumhausrestaurant, Zoo-Döner зимой, место Safari-Shop, летние часы с 22.03.2027, Nebenausgänge, кормления);
+5. Stillmöglichkeit, Wickelräume, новые точки (Dinoversum, дефибриллятор, Spielplatz Wasserwelten, Steineisbär, E-Mobile);
+6. организация (кто ведёт карту, план в масштабе, где висят QR).
+
+Ниже — ранний список; он включён в файл.
 Сейчас: права на рисунок карты для цифрового использования (автор, подпись «Karte: …»); обязательства перед спонсорами на карте (Tetra, Q1, noz, Sparkasse и др.) и их логотипы в векторе с разрешением; логотип зоопарка (SVG) и фирменные цвета; есть ли точный план в масштабе (CAD/DWG, кадастр, GPS входов) для геопривязки; кто в зоопарке будет вести карту и как часто меняется файл.
 Позже (к наполнению): список точек с часами работы, кормления и мероприятия, тексты и фото животных с правами, языки, безбарьерные пути, Impressum/Datenschutz, где будут висеть QR-коды.
 
@@ -434,6 +513,59 @@ npm run deploy:admin     # выкладка админки (сайт zoobros-dev
 ## 7. Журнал сессий
 
 Новые записи — сверху. Кратко: что сделано, что осталось.
+
+### 2026-12-13 (живая версия 11 проверена)
+- Владелец загрузил `osnabrueck-fotos.json` и `osnabrueck-infos.json` и опубликовал **версию 11** (21:55 UTC).
+- Проверено Claude:
+  - у 54 животных фото, три факта со значками-файлами и новые названия;
+  - у 9 животных подписи Commons;
+  - описания у 85 из 91 точки;
+  - часы — факты по дням;
+  - значки `eingang.png` (категория), `ausgang-links.png` (exit-west), `spielplatz.png`.
+- В браузере (375 × 812):
+  - Netzgiraffe: маленькое окно (фото и 3 факта) и большое (как в демо);
+  - Zoo-Restaurant: часы в маленьком окне видны полностью.
+- **Исправлено в тот же день** (выбор владельца — вариант через клиент): `PhoneClientPreview.tsx` в обоих репозиториях получил `showsIconAsImage(item, category)`.
+  - Правило то же, что у маркера: если у категории с учётом `markerOverrides` нет перекраски и есть картинка точки или категории, показывается `<img class="map-client-preview__icon is-image">` (64 % в маленьком окне, 112 px в большом).
+  - Иначе маска, как раньше.
+  - CSS — в `map-canvas.css` обоих репозиториев; тест в `PhoneClientPreview.test.tsx`, одинаковый в обоих.
+  - Админка: 288 тестов, tsc, lint 0/36. Клиент: 123 теста, tsc, `build:hosting`.
+  - Проверено в браузере (`client-live` против живого `zoobros-dev`, 375 × 812): у Zoo-Restaurant синяя тарелка на белом круге в маленьком и в большом окне, консоль чистая. Коммит и выкладка — ниже.
+- Было найдено: у точек без фото маленькое и большое окно показывали значок маской (`PreviewVisual` в `PhoneClientPreview.tsx`, всегда `mask-image`).
+  - У пиктограмм плана (`objects/<n>.png`) белый круг непрозрачный, поэтому вместо тарелки, WC и т. п. видно залитый цветом круг.
+  - Затронуты Gastronomie, Kiosk, Toiletten, Wickel, Still, Raucher, Souvenirs.
+  - Варианты:
+    - клиент показывает `<img>`, когда у категории `colorizeIcon: false` (правка кода в обоих репозиториях и выкладка);
+    - или в пакете убрать белый круг у пиктограмм (только данные; маркеры всё равно белые).
+
+### 2026-12-13 (фото зоопарка в карточках)
+- По решению владельца в карточки животных взяты 45 фото с сайта зоопарка, у енота тоже фото зоопарка; к ним добавлены 9 фото с Commons. Фото обрезаны 1:1.
+- `osnabrueck-fotos.json` даёт фото всем 54 животным. Код репозиториев не менялся.
+- Осталось: загрузка пакета и публикация владельцем, затем проверка на живой карте.
+- Часы и описания с сайта (лето из флаера — в описании) для 75 точек: `osnabrueck-infos.json`, тексты в `infos.mjs`.
+- Без описания: 3 Stillmöglichkeit, 2 Nebenausgang, Schaf; у 19 животных только общий текст Tierwelt.
+- Фото ары заменено на Soldatenara (Commons, CC BY 2.0); у Watvogel оставлен Brachvogel (по рисунку плана).
+- 18 животных переименованы по названиям с сайта (`RENAMES` в `infos.mjs`, идёт в `osnabrueck-infos.json`), например Westlicher Flachlandgorilla → Schimpanse, Makak → Schweinsaffe, Lama → Vikunja.
+- Вопросы к зоопарку собраны в `Fragen-an-den-Zoo.md` (папка пакета).
+- 20 животным, о которых на сайте нет ничего своего, описания написал Claude по решению владельца: общие факты о виде, зоопарк их не проверял. Тексты лежат в `OWN_TEXTS` в `infos.mjs` и стоят перед фразой о Tierwelt. В `Fragen-an-den-Zoo.md` (раздел 3) они помечены для проверки зоопарком.
+- Без описания остаются 3 Stillmöglichkeit, 2 Nebenausgang и Schaf.
+- Факты, как в демо (решение владельца): у всех 54 животных три факта — Region, Lebensdauer «bis N Jahre» и Gewicht; у Skalar вместо веса Nahrung.
+  - Есть английский перевод.
+  - Значки — файлы `icons/fakt-region|lebensdauer|gewicht|nahrung.png`, копии `public/zooweb/facts/*.png` админки, те же, что в демо.
+  - Сначала были ссылки `asset:zooweb-fact-*`, но `plan` в `zoo-osna-test` ответил «Unbekannte Datei asset:zooweb-fact-region». Встроенных значков фактов у этого зоопарка нет; видимо, `ensureBuiltinIcons` в этом зоопарке не отработал — не разбиралось.
+  - Lebensdauer теперь рисуется маской из файла, а не встроенными песочными часами Lucide; на вид то же.
+  - Значения — общие сведения о виде, написал Claude: `SPECIES` в `infos.mjs`. В `Fragen-an-den-Zoo.md` (раздел 3) они помечены для проверки, особенно Taps, Meerkatze, Watvogel, Schaf, Ziegen.
+  - Пакет `osnabrueck-infos.json` теперь на 76 точек (добавился Schaf). Факты животных заменяют все их факты; на живой карте у животных фактов не было.
+- **Пиктограмма Spielplätze (2026-12-13, по просьбе владельца):** на плане её нет, поэтому Claude нарисовал свою — ребёнок на качелях.
+  - Стиль как у пиктограмм плана: сплошной `#312781`, белые просветы.
+  - Файлы `icons/spielplatz.svg` и `icons/spielplatz.png` (256 px, прозрачный фон).
+  - Категория `playgrounds`: `icon` = эта картинка, `colorizeIcon: false`, `iconScale` 0,7, `iconContentScale` 1,25, как у других пиктограмм.
+  - Попадает в `osnabrueck-infos.json` (поле `categories`, только эти поля), в полный пакет и в пакет зон.
+- **Вход и выходы синим (2026-12-13, по просьбе владельца):** Claude нарисовал свои значки `#312781` (толстые линии, в стиле Lucide).
+  - `icons/eingang.svg/png` — стрелка в дверь. Значок категории `entrances`: `colorizeIcon: false`, `iconContentScale` 1,1. Показывается у Haupteingang.
+  - `icons/ausgang.svg/png` — стрелка из двери, собственный `icon` точки `exit-sued`. У `exit-west` (левый край карты) по просьбе владельца весь значок отзеркален, стрелка смотрит влево: `icons/ausgang-links.svg/png`. Значки заданы в `infos.mjs`.
+  - Раньше был встроенный белый значок, перекрашенный в серый `#5D6F7B`.
+  - Изменение попадает в `osnabrueck-infos.json` (теперь 78 точек и 2 категории), в полный пакет и в пакет зон.
 
 ### 2026-12-11 (фото животных)
 - Проверены фото на сайте зоопарка: 44 из 54 есть, но нужно разрешение.
