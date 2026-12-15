@@ -81,6 +81,8 @@ const PackItemSchema = z.object({
   icon: FileRefSchema.nullable().optional(),
   /** Replaces the photo gallery; the first image is the cover. */
   images: z.array(FileRefSchema).optional(),
+  /** Crop of the cover photo in the small card: -1 left edge, 0 centre (default), 1 right edge; null = centre. */
+  coverFocusX: z.number().finite().min(-1).max(1).nullable().optional(),
   /**
    * Photo credits (author, source, licence, changes) per image of `images` (same file reference).
    * Shown under the photo on the visitor map; needed for CC BY / CC BY-SA photos.
@@ -277,6 +279,7 @@ export function applyContentPack(projectValue: MapProject, packValue: unknown, o
     if (entry.category && !project.categories.some((category) => category.id === entry.category)) fail(`unbekannte Kategorie „${entry.category}“.`);
     const patch: Partial<MapItem> = {};
     if (entry.category !== undefined) patch.categoryId = entry.category;
+    if (entry.coverFocusX !== undefined) patch.coverFocusX = entry.coverFocusX || undefined;
     for (const field of ["title", "subtitle", "description", "visible", "markerOverrides"] as const) {
       if (entry[field] !== undefined) (patch as Record<string, unknown>)[field] = entry[field];
     }
@@ -515,6 +518,7 @@ export function exportContentPack(project: MapProject): ContentPack {
         position: position(item),
         icon: asset(item.iconAssetId),
         images: (item.imageAssetIds?.length ? item.imageAssetIds : item.imageAssetId ? [item.imageAssetId] : []).map((id) => `asset:${id}`),
+        coverFocusX: item.coverFocusX,
         imageCredits: item.imageCredits && Object.keys(item.imageCredits).length
           ? Object.fromEntries(Object.entries(item.imageCredits).map(([id, credit]) => [`asset:${id}`, credit]))
           : undefined,

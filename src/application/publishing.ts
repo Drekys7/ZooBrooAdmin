@@ -132,6 +132,7 @@ export function buildPublishedSnapshot(
         id: member.id, title: member.title, subtitle: item.type === 'animal' ? '' : member.subtitle,
         description: member.description, translations: member.translations,
         imageCredits: member.imageCredits,
+        ...(member.coverFocusX ? { coverFocusX: member.coverFocusX } : {}),
         icon: publishedAsset(member.iconAssetId, resolveAssetUrl),
         colorOverride: member.colorOverride ?? null,
         markerOverrides: member.markerOverrides ?? (member.colorOverride ? { color: member.colorOverride } : null),
@@ -146,6 +147,7 @@ export function buildPublishedSnapshot(
       images: (item.imageAssetIds?.length ? item.imageAssetIds : item.imageAssetId ? [item.imageAssetId] : [])
         .map((assetId) => publishedAsset(assetId, resolveAssetUrl))
         .filter((asset): asset is PublishedAsset => asset !== null),
+      ...(item.coverFocusX ? { coverFocusX: item.coverFocusX } : {}),
       colorOverride: item.colorOverride ?? null,
       markerOverrides: item.markerOverrides ?? (item.colorOverride ? { color: item.colorOverride } : null),
       position: item.position,

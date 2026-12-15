@@ -2,7 +2,7 @@ import { Copy, ImagePlus, Plus, Trash2, Upload, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { hasTranslationValue } from '../domain/localization'
 import { itemIconAssetId, itemIconColor } from '../domain/groups'
-import type { MapCategory, MapFact, MapItem } from '../domain/models'
+import { coverObjectPosition, type MapCategory, type MapFact, type MapItem } from '../domain/models'
 import { CategoryIcon, getCategoryIconUrl } from './CategoryIcon'
 import { ItemMarkerOverrides } from './ItemMarkerOverrides'
 import { FactIconPicker } from './FactIconPicker'
@@ -99,6 +99,15 @@ export function InspectorPanel({ item, categories, assetUrls, onUpdate, onDuplic
               >
                 <div className="photo-gallery-thumb">{assetUrls[assetId] ? <img src={assetUrls[assetId]} alt={`Foto ${index + 1}`} /> : <ImagePlus size={20} />}{index === 0 && <span>Titelbild</span>}<button type="button" className="photo-gallery-remove" onClick={() => removeImage(index)} aria-label="Foto entfernen"><X size={14}/></button></div>
               </div>)}
+            </div>}
+            {imageAssetIds.length > 0 && assetUrls[imageAssetIds[0]] && <div className="cover-focus-editor">
+              <div className="cover-focus-preview" title="So erscheint das Titelbild in der kleinen Karte"><img src={assetUrls[imageAssetIds[0]]} alt="" style={{ objectPosition: coverObjectPosition(item.coverFocusX) }} /></div>
+              <label className="field cover-focus-field">
+                <span>Bildausschnitt in der kleinen Karte</span>
+                <input type="range" min={-1} max={1} step={0.05} value={item.coverFocusX ?? 0} aria-label="Bildausschnitt in der kleinen Karte" onChange={(event) => onUpdate(item.id, { coverFocusX: Number(event.target.value) || undefined })} />
+                <small><span>Linker Rand</span><span>Mitte</span><span>Rechter Rand</span></small>
+                {item.coverFocusX ? <button type="button" className="text-button" onClick={() => onUpdate(item.id, { coverFocusX: undefined })}>Auf Mitte zurücksetzen</button> : null}
+              </label>
             </div>}
             <div className={`photo-dropzone compact ${imageAssetIds.length ? 'has-gallery' : ''}`}>
               {!imageAssetIds.length && <><ImagePlus size={23} /><strong>Fotos hinzufügen</strong><span>PNG, JPG oder WebP · Mehrfachauswahl möglich</span></>}

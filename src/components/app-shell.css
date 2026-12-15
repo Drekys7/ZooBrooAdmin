@@ -118,6 +118,15 @@ div.app-sidebar__zoo { cursor: default; }
 .zone-zoom-box { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: #f6f7f3; }
 .zone-zoom-box p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
 
+/* Crop of the cover photo in the small visitor card */
+.cover-focus-editor { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; align-items: center; margin: 10px 0; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: #f8f9f3; }
+.cover-focus-preview { width: 72px; height: 110px; overflow: hidden; border-radius: 12px; background: #e3e8dc; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.cover-focus-preview img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cover-focus-field { margin: 0; }
+.cover-focus-field input[type=range] { width: 100%; accent-color: var(--leaf); }
+.cover-focus-field small { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; }
+.cover-focus-field .text-button { justify-self: start; padding: 0; border: 0; background: none; font-size: 12px; cursor: pointer; }
+
 /* Settings section */
 .settings-page { display: flex; flex-direction: column; gap: 14px; max-width: 880px; margin: 0 auto; }
 .settings-card { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 20px; padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
