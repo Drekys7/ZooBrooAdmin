@@ -70,6 +70,7 @@ export const UpdateItemInputSchema = z.object({
       translations: MapItemSchema.shape.translations,
       members: MapItemSchema.shape.members,
       groupBadgeColor: MapItemSchema.shape.groupBadgeColor,
+      reviewed: MapItemSchema.shape.reviewed,
     })
     .partial()
     .refine((patch) => Object.keys(patch).length > 0, "Patch cannot be empty"),
@@ -280,7 +281,9 @@ export function duplicateItem(projectValue: MapProject, inputValue: DuplicateIte
     title: input.title ?? `${source.title} (Kopie)`,
     position: normalizePosition({ x: source.position.x + input.offset.x, y: source.position.y + input.offset.y }),
     facts: source.facts.map((fact) => ({ ...fact, id: createId() })),
-    members: source.members?.map((member) => ({ ...member, id: createId(), facts: member.facts.map((fact) => ({ ...fact, id: createId() })) })),
+    members: source.members?.map((member) => ({ ...member, id: createId(), reviewed: undefined, facts: member.facts.map((fact) => ({ ...fact, id: createId() })) })),
+    // A copy gets its own texts and has to be checked again.
+    reviewed: undefined,
     createdAt: now,
     updatedAt: now,
   });

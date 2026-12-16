@@ -10,6 +10,7 @@ import { AssetManager, type AssetView } from './components/AssetManager'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { SettingsPage } from './components/SettingsPage'
 import { TeamDialog } from './components/TeamDialog'
+import { TextsPage } from './components/TextsPage'
 import { BulkItemInspector } from './components/BulkItemInspector'
 import { CategoryInspector } from './components/CategoryInspector'
 import { EventManager } from './components/EventManager'
@@ -57,6 +58,7 @@ function App({ zooId }: { zooId: string }) {
   const [assetTargetItemId, setAssetTargetItemId] = useState<string | null>(null)
   const [assetTargetZoneIds, setAssetTargetZoneIds] = useState<string[]>([])
   const [inspectorEntry, setInspectorEntry] = useState<{ rootId: string; entryId: string } | null>(null)
+  const [textsEntryId, setTextsEntryId] = useState<string | null>(null)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [deleteCategoryDialogOpen, setDeleteCategoryDialogOpen] = useState(false)
   const [activityOpen, setActivityOpen] = useState(false)
@@ -373,6 +375,10 @@ function App({ zooId }: { zooId: string }) {
   const sectionDetail: Record<AppSection, string> = {
     points: `${project.items.length} Punkte · ${project.categories.length} Kategorien`,
     zones: `${zones.labels.length} Zonen`,
+    texts: (() => {
+      const entries = project.items.flatMap(groupEntries)
+      return `${entries.length} Punkte · ${entries.filter((entry) => entry.reviewed).length} geprüft`
+    })(),
     events: `${project.events.length} ${project.events.length === 1 ? 'Termin' : 'Termine'}`,
     assets: `${assetViews.length} ${assetViews.length === 1 ? 'Datei' : 'Dateien'}`,
     profile: 'Angaben für die Besucherkarte',
@@ -405,12 +411,12 @@ function App({ zooId }: { zooId: string }) {
       <div className="app-main">
       <header className="app-topbar">
         <div className="app-topbar__title"><h1>{SECTION_LABELS[section]}</h1><span>{sectionDetail[section]}</span></div>
-        <label className="topbar-language" title="Sprache der bearbeiteten Inhalte">
+        {section !== 'texts' && <label className="topbar-language" title="Sprache der bearbeiteten Inhalte">
           <Languages size={15} />
           <select value={contentLocale} onChange={(event) => setContentLocale(event.target.value)} aria-label="Inhaltssprache">
             {project.enabledLocales.map((locale) => <option key={locale} value={locale}>{locale.toUpperCase()} · {localeName(locale)}{locale !== project.defaultLocale ? ` · ${translationCompletion(locale, project.defaultLocale, project.categories, project.items, project.events)}%` : ''}</option>)}
           </select>
-        </label>
+        </label>}
         <div className="app-topbar__history">
           <button className="icon-button" disabled={!editor.canUndo} onClick={editor.undo} title="Rückgängig (Strg+Z)" aria-label="Rückgängig"><Undo2 size={17}/></button>
           <button className="icon-button" disabled={!editor.canRedo} onClick={editor.redo} title="Wiederholen (Strg+Umschalt+Z)" aria-label="Wiederholen"><Redo2 size={17}/></button>
@@ -617,6 +623,19 @@ function App({ zooId }: { zooId: string }) {
             onDeselect={() => {}}
           />}
       </main>
+      {section === 'texts' && <TextsPage
+        project={project}
+        assetUrls={editor.assetUrls}
+        selectedId={textsEntryId}
+        onSelect={setTextsEntryId}
+        onUpdate={editor.updateItem}
+        onShowOnMap={(rootId, entryId) => {
+          openSection('points')
+          editor.setSelectedItemId(rootId)
+          setInspectorEntry({ rootId, entryId })
+          focusItemOnMap(rootId)
+        }}
+      />}
       {section === 'events' && <EventManager
         layout="page"
         open

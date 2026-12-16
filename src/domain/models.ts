@@ -158,13 +158,15 @@ const MapItemBaseSchema = z.object({
   createdAt: IsoDateSchema,
   updatedAt: IsoDateSchema,
   translations: z.record(LocaleCodeSchema, LocalizedItemContentSchema.partial()).optional(),
+  /** Admin only, never published: the zoo has checked the texts of this point (Texte section). */
+  reviewed: z.boolean().optional(),
 });
 
 // Members have their own content and icon styling, but share the parent's map location.
 export const MapGroupMemberSchema = MapItemBaseSchema.pick({
   id: true, title: true, subtitle: true, description: true,
   imageAssetId: true, imageAssetIds: true, imageCredits: true, coverFocusX: true, facts: true, translations: true,
-  iconAssetId: true, colorOverride: true, markerOverrides: true,
+  iconAssetId: true, colorOverride: true, markerOverrides: true, reviewed: true,
 });
 export const MapItemSchema = MapItemBaseSchema.extend({
   members: z.array(MapGroupMemberSchema).optional(),

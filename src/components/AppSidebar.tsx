@@ -1,5 +1,5 @@
 import { useState, type ComponentType } from 'react'
-import { Building2, CalendarDays, Check, ChevronsUpDown, Images, Layers, LogOut, MapPin, PanelLeftClose, PanelLeftOpen, Plus, SlidersHorizontal, Users } from 'lucide-react'
+import { Building2, CalendarDays, Check, ChevronsUpDown, FileText, Images, Layers, LogOut, MapPin, PanelLeftClose, PanelLeftOpen, Plus, SlidersHorizontal, Users } from 'lucide-react'
 import { membershipLabel } from '../application'
 import { useSessionStore } from '../store/sessionStore'
 import { SECTION_LABELS, useTeamZoo, type AppSection } from './app-sections'
@@ -10,7 +10,7 @@ const EXPANDED_KEY = 'zoobroo.sidebarExpanded'
 type NavIcon = ComponentType<{ size?: number; strokeWidth?: number; 'aria-hidden'?: boolean }>
 const GROUPS: Array<{ title: string; sections: Array<{ id: AppSection; icon: NavIcon }> }> = [
   { title: 'Karte', sections: [{ id: 'points', icon: MapPin }, { id: 'zones', icon: Layers }] },
-  { title: 'Inhalte', sections: [{ id: 'events', icon: CalendarDays }, { id: 'assets', icon: Images }] },
+  { title: 'Inhalte', sections: [{ id: 'texts', icon: FileText }, { id: 'events', icon: CalendarDays }, { id: 'assets', icon: Images }] },
   { title: 'Zoo', sections: [{ id: 'profile', icon: Building2 }, { id: 'team', icon: Users }, { id: 'settings', icon: SlidersHorizontal }] },
 ]
 

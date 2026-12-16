@@ -8,5 +8,6 @@ export * from "./repositories";
 export * from "./serialization";
 export * from "./server-publishing";
 export * from "./session";
+export * from "./text-overview";
 export * from "./zoo-admin";
 export * from "./zoo-id";

@@ -1,11 +1,12 @@
 import { canManageTeam, publicMapUrl, type ZooMembership } from '../application'
 import { useSessionStore } from '../store/sessionStore'
 
-export type AppSection = 'points' | 'zones' | 'events' | 'assets' | 'profile' | 'team' | 'settings'
+export type AppSection = 'points' | 'zones' | 'texts' | 'events' | 'assets' | 'profile' | 'team' | 'settings'
 
 export const SECTION_LABELS: Record<AppSection, string> = {
   points: 'Kartenpunkte',
   zones: 'Zonen',
+  texts: 'Texte',
   events: 'Veranstaltungen',
   assets: 'Ressourcen',
   profile: 'Zooprofil',
