@@ -71,6 +71,7 @@ export const UpdateItemInputSchema = z.object({
       members: MapItemSchema.shape.members,
       groupBadgeColor: MapItemSchema.shape.groupBadgeColor,
       reviewed: MapItemSchema.shape.reviewed,
+      textSource: MapItemSchema.shape.textSource,
     })
     .partial()
     .refine((patch) => Object.keys(patch).length > 0, "Patch cannot be empty"),

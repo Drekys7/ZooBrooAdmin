@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import { ArrowDown, ArrowUp, Check, CheckCheck, MapPin, Search } from 'lucide-react'
 import {
-  factText, factTextPatch, hasDescription, itemText, itemTextFields, itemTextPatch, matchesTextFilter, matchesTextSearch,
-  missingTranslations, textEntries, type ItemTextField, type TextEntry, type TextFilter,
+  factText, factTextPatch, hasDescription, itemText, itemTextFields, itemTextPatch, matchesTextFilter, matchesTextSearch, matchesTextSource,
+  missingTranslations, textEntries, TEXT_SOURCE_LABELS, type ItemTextField, type TextEntry, type TextFilter, type TextSourceFilter,
 } from '../application'
 import { itemIconAssetId } from '../domain/groups'
 import { hasTranslationValue, localeName, localizeCategory } from '../domain/localization'
-import type { MapItem, MapProject } from '../domain/models'
+import { TextSourceSchema, type MapItem, type MapProject, type TextSource } from '../domain/models'
 import { CategoryIcon } from './CategoryIcon'
 import './texts-page.css'
 
@@ -38,6 +38,11 @@ function CommitField({ label, value, placeholder, multiline = false, missing = f
     : <input className={className} aria-label={label} value={draft} placeholder={placeholder} onChange={(event) => setDraft(event.target.value)} onBlur={commit} onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()} />
 }
 
+function SourceBadge({ source }: { source: TextSource | undefined }) {
+  if (!source) return null
+  return <span className={`texts-source is-${source}`} title={`Textquelle: ${TEXT_SOURCE_LABELS[source].label}`}>{TEXT_SOURCE_LABELS[source].short}</span>
+}
+
 function EntryIcon({ entry, assetUrls }: { entry: TextEntry; assetUrls: Record<string, string> }) {
   const iconId = itemIconAssetId(entry.item, entry.category)
   const url = iconId ? assetUrls[iconId] : undefined
@@ -57,16 +62,19 @@ export function TextsPage({ project, assetUrls, selectedId, onSelect, onUpdate, 
   const [search, setSearch] = useState('')
   const [categoryId, setCategoryId] = useState('')
   const [filter, setFilter] = useState<TextFilter>('all')
+  const [source, setSource] = useState<TextSourceFilter>('')
   const activeCompare = compareLocale && otherLocales.includes(compareLocale) ? compareLocale : null
 
   const entries = useMemo(() => textEntries(project), [project])
   const visible = useMemo(() => entries.filter((entry) =>
     (!categoryId || entry.category?.id === categoryId)
     && matchesTextFilter(entry, filter, activeCompare, defaultLocale)
+    && matchesTextSource(entry, source)
     && matchesTextSearch(entry, search, activeCompare ? [defaultLocale, activeCompare] : [defaultLocale], defaultLocale),
-  ), [activeCompare, categoryId, defaultLocale, entries, filter, search])
+  ), [activeCompare, categoryId, defaultLocale, entries, filter, search, source])
 
   const reviewedCount = entries.filter((entry) => entry.item.reviewed).length
+  const ownTextCount = entries.filter((entry) => entry.item.textSource === 'zoobroo').length
   const noDescriptionCount = entries.filter((entry) => !hasDescription(entry.item, defaultLocale)).length
   const untranslatedCount = activeCompare ? entries.filter((entry) => missingTranslations(entry.item, activeCompare, defaultLocale) > 0).length : 0
 
@@ -125,6 +133,11 @@ export function TextsPage({ project, assetUrls, selectedId, onSelect, onUpdate, 
             <option value="unreviewed">Noch nicht geprüft</option>
             <option value="reviewed">Geprüft</option>
           </select>
+          <select aria-label="Textquelle" value={source} onChange={(event) => setSource(event.target.value as TextSourceFilter)}>
+            <option value="">Alle Quellen</option>
+            {TextSourceSchema.options.map((entry) => <option key={entry} value={entry}>{TEXT_SOURCE_LABELS[entry].label}</option>)}
+            <option value="none">Ohne Quellenangabe</option>
+          </select>
           {otherLocales.length > 0 && <label className="texts-compare">
             <span>Zweite Sprache</span>
             <select aria-label="Zweite Sprache" value={activeCompare ?? ''} onChange={(event) => { setCompareLocale(event.target.value || null); if (!event.target.value && filter === 'untranslated') setFilter('all') }}>
@@ -142,6 +155,9 @@ export function TextsPage({ project, assetUrls, selectedId, onSelect, onUpdate, 
           <button type="button" className={`texts-chip${noDescriptionCount ? ' is-warning' : ''}${filter === 'noDescription' ? ' is-active' : ''}`} onClick={() => setFilter(filter === 'noDescription' ? 'all' : 'noDescription')}>
             <strong>{noDescriptionCount}</strong> ohne Beschreibung
           </button>
+          {ownTextCount > 0 && <button type="button" className={`texts-chip${source === 'zoobroo' ? ' is-active' : ''}`} onClick={() => setSource(source === 'zoobroo' ? '' : 'zoobroo')}>
+            <strong>{ownTextCount}</strong> vom Entwicklungsteam verfasst
+          </button>}
           {activeCompare && <button type="button" className={`texts-chip${untranslatedCount ? ' is-warning' : ''}${filter === 'untranslated' ? ' is-active' : ''}`} onClick={() => setFilter(filter === 'untranslated' ? 'all' : 'untranslated')}>
             <strong>{untranslatedCount}</strong> mit fehlender Übersetzung ({activeCompare.toUpperCase()})
           </button>}
@@ -176,7 +192,7 @@ export function TextsPage({ project, assetUrls, selectedId, onSelect, onUpdate, 
                       <td>
                         <button type="button" className="texts-row-name" onClick={(event) => { event.stopPropagation(); onSelect(entry.item.id) }} aria-current={entry.item.id === selectedId ? 'true' : undefined}>
                           <EntryIcon entry={entry} assetUrls={assetUrls} />
-                          <span><strong>{title || 'Ohne Namen'}</strong><small>{entry.member ? `in „${parentTitle(entry)}“` : entry.category ? localizeCategory(entry.category, defaultLocale, defaultLocale).name : ''}</small></span>
+                          <span><strong>{title || 'Ohne Namen'}</strong><small>{entry.member ? `in „${parentTitle(entry)}“` : entry.category ? localizeCategory(entry.category, defaultLocale, defaultLocale).name : ''}<SourceBadge source={entry.item.textSource} /></small></span>
                         </button>
                       </td>
                       <td>{description ? <span className="texts-excerpt">{description}</span> : <span className="texts-badge is-missing">fehlt</span>}</td>
@@ -296,6 +312,13 @@ function TextEntryEditor({ entry, parentTitle, locales, defaultLocale, assetUrls
       </div>
 
       <footer className="texts-editor__foot">
+        <label className="texts-source-field">
+          <span>Textquelle</span>
+          <select aria-label="Textquelle des Punkts" value={item.textSource ?? ''} onChange={(event) => onUpdate(item.id, { textSource: (event.target.value || undefined) as TextSource | undefined })}>
+            <option value="">Keine Angabe</option>
+            {TextSourceSchema.options.map((entry) => <option key={entry} value={entry}>{TEXT_SOURCE_LABELS[entry].label}</option>)}
+          </select>
+        </label>
         <label className="texts-reviewed">
           <input type="checkbox" checked={Boolean(item.reviewed)} onChange={(event) => onReviewed(event.target.checked)} />
           <span><strong>Geprüft</strong><small>Nur intern, Besucher sehen das nicht</small></span>

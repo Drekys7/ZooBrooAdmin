@@ -8,7 +8,7 @@ export function groupEntries(item: MapItem): MapItem[] {
     ...item, ...member, members: undefined,
     imageAssetId: member.imageAssetId ?? null, imageAssetIds: member.imageAssetIds,
     translations: member.translations,
-    reviewed: member.reviewed,
+    reviewed: member.reviewed, textSource: member.textSource,
     iconAssetId: member.iconAssetId ?? null,
     colorOverride: member.colorOverride ?? null, markerOverrides: member.markerOverrides ?? null,
   }))]

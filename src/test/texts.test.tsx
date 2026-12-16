@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { useState } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  buildPublishedSnapshot, createCategory, setBackground, createItem, duplicateItem, factTextPatch, itemText, itemTextPatch, matchesTextFilter,
+  applyContentPack, buildPublishedSnapshot, createCategory, exportContentPack, matchesTextSource, setBackground, createItem, duplicateItem, factTextPatch, itemText, itemTextPatch, matchesTextFilter,
   missingTranslations, textEntries, updateItem, updateProjectLanguages,
 } from '../application'
 import { TextsPage } from '../components/TextsPage'
@@ -81,6 +81,37 @@ describe('text overview', () => {
     expect(value.items.find((entry) => entry.id === 'kiosk-2')?.reviewed).toBeUndefined()
     value = updateItem(value, { itemId: 'kiosk', now, patch: { reviewed: undefined } })
     expect(item(value, 'kiosk').reviewed).toBeUndefined()
+  })
+})
+
+describe('origin of the texts', () => {
+  it('is set by content packs, removed with null, exported again and never published', () => {
+    const options = { fileAssetId: (ref: string) => ref, assets: [{ id: 'map', kind: 'background' as const }], now }
+    const pack = (items: unknown[]) => ({ format: 'zoobroo-content-pack', version: 1, items })
+    let value = applyContentPack(project(), pack([{ key: 'zebra', textSource: 'zoobroo' }, { key: 'kiosk', textSource: 'zoo-website' }]), options).project
+    expect(item(value, 'zebra')).toMatchObject({ textSource: 'zoobroo', translations: { de: { title: 'Zebra', description: 'Gestreift.' } } })
+    expect(item(value, 'kiosk-eis').textSource).toBeUndefined()
+    const entries = textEntries(value)
+    expect(entries.filter((entry) => matchesTextSource(entry, 'zoobroo')).map((entry) => entry.item.id)).toEqual(['zebra'])
+    expect(entries.filter((entry) => matchesTextSource(entry, 'none')).map((entry) => entry.item.id)).toEqual(['elch', 'kiosk-eis'])
+    expect(exportContentPack(value).items?.find((entry) => entry.key === 'zebra')?.textSource).toBe('zoobroo')
+    expect(JSON.stringify(buildPublishedSnapshot(value, 1, now, (id) => `https://example.org/${id}`))).not.toContain('textSource')
+    expect(() => applyContentPack(value, pack([{ key: 'zebra', textSource: 'wikipedia' }]), options)).toThrow()
+    value = applyContentPack(value, pack([{ key: 'zebra', textSource: null }]), options).project
+    expect(item(value, 'zebra').textSource).toBeUndefined()
+  })
+
+  it('is shown and changed in the Texte section', () => {
+    const initial = updateItem(project(), { itemId: 'elch', now, patch: { textSource: 'zoobroo' } })
+    render(<Harness initial={initial} />)
+    expect(screen.getByTitle('Textquelle: Vom Entwicklungsteam verfasst')).toHaveTextContent('Entwicklungsteam')
+    fireEvent.click(screen.getByRole('button', { name: /1 vom Entwicklungsteam verfasst/ }))
+    expect(screen.getAllByRole('checkbox', { name: /geprüft$/ })).toHaveLength(1)
+    const select = screen.getByLabelText('Textquelle des Punkts')
+    expect(select).toHaveValue('zoobroo')
+    fireEvent.change(select, { target: { value: 'zoo' } })
+    expect(screen.getByLabelText('Textquelle des Punkts')).toHaveValue('zoo')
+    expect(screen.queryByRole('button', { name: /vom Entwicklungsteam verfasst/ })).toBeNull()
   })
 })
 

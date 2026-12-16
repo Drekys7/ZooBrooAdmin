@@ -25,6 +25,8 @@ export const CategoryTypeSchema = z.enum([
   "custom",
 ]);
 export const MarkerStyleSchema = z.enum(["image", "circle", "pin"]);
+/** Origin of a point's texts: the zoo's website, written by ZooBroo, or supplied by the zoo itself. */
+export const TextSourceSchema = z.enum(["zoo-website", "zoobroo", "zoo"]);
 export const EventFrequencySchema = z.enum(["once", "daily", "weekly", "monthly"]);
 export const WeekdaySchema = z.enum(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]);
 export const CalendarDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -160,13 +162,15 @@ const MapItemBaseSchema = z.object({
   translations: z.record(LocaleCodeSchema, LocalizedItemContentSchema.partial()).optional(),
   /** Admin only, never published: the zoo has checked the texts of this point (Texte section). */
   reviewed: z.boolean().optional(),
+  /** Admin only, never published: where the description comes from (Texte section). */
+  textSource: TextSourceSchema.optional(),
 });
 
 // Members have their own content and icon styling, but share the parent's map location.
 export const MapGroupMemberSchema = MapItemBaseSchema.pick({
   id: true, title: true, subtitle: true, description: true,
   imageAssetId: true, imageAssetIds: true, imageCredits: true, coverFocusX: true, facts: true, translations: true,
-  iconAssetId: true, colorOverride: true, markerOverrides: true, reviewed: true,
+  iconAssetId: true, colorOverride: true, markerOverrides: true, reviewed: true, textSource: true,
 });
 export const MapItemSchema = MapItemBaseSchema.extend({
   members: z.array(MapGroupMemberSchema).optional(),
@@ -301,6 +305,7 @@ export const AssetSchema = z.object({
 
 export type CategoryType = z.infer<typeof CategoryTypeSchema>;
 export type MarkerStyle = z.infer<typeof MarkerStyleSchema>;
+export type TextSource = z.infer<typeof TextSourceSchema>;
 export type NormalizedPosition = z.infer<typeof NormalizedPositionSchema>;
 export type MapSettings = z.infer<typeof MapSettingsSchema>;
 export type MapFact = z.infer<typeof MapFactSchema>;

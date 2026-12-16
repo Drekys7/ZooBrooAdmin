@@ -518,10 +518,17 @@ npm run deploy:admin     # выкладка админки (сайт zoobros-dev
 
 Новые записи — сверху. Кратко: что сделано, что осталось.
 
+### 2026-12-16 (метка «Textquelle»)
+- Поле `textSource?: "zoo-website" | "zoobroo" | "zoo"` (`TextSourceSchema`) у точки и участника группы; только в админке, не публикуется. Подписи: «Website des Zoos», «Vom Entwicklungsteam verfasst» (решение владельца: не «von uns»), «Vom Zoo».
+- «Texte»: значок в строке, фильтр «Alle Quellen / … / Ohne Quellenangabe», счётчик «N vom Entwicklungsteam verfasst», выбор источника внизу редактора.
+- Пакеты: поле `textSource` (null убирает), есть и в экспорте; `docs/CONTENT_PACKS.md` дополнен.
+- Оснабрюк: `make-osnabrueck-pack.mjs` пишет `osnabrueck-textquellen.json` (только key + textSource): 55 «zoo-website», 31 «zoobroo» (20 OWN_TEXTS, Schaf, 6 туалетов «Auch barrierefrei.», 4 Raucherbereich). Остальные пакеты пересобраны без изменений. **Владельцу загрузить этот пакет** (`upload-zoobros-dev.ps1 -Paket osnabrueck-textquellen.json`); публиковать не обязательно, посетители поле не видят.
+- Тесты 304, tsc 0, eslint 0. Задеплоено вместе с фиксом «Auf Karte zeigen» (`index-BBTod-Qo.js`).
+
 ### 2026-12-16 («Auf Karte zeigen» из «Texte» вело не туда)
 - Причина: карта скрыта, пока открыт другой раздел; Leaflet центрировал по старому (нулевому) размеру, потом ResizeObserver досчитывал размер и карта съезжала.
 - `MapFocusRequest.zoomIn`: перед центрированием `invalidateSize` + лимиты зума, затем `setView` без анимации на приближении «вид всей карты + 2» (×4), не дальше текущего и не больше `maxZoom` (`focusZoom` в `MapCanvas.tsx`). Используется только кнопкой из «Texte»; остальные вызовы по-прежнему `panTo`.
-- Проверено в браузере: бегемот и фламинго ровно в центре карты (расхождение < 1 px). Тесты 302, tsc 0. Не задеплоено.
+- Проверено в браузере: бегемот и фламинго ровно в центре карты (расхождение < 1 px). Тесты 302, tsc 0. Задеплоено 16.12 вместе с «Textquelle».
 
 ### 2026-12-16 (раздел «Texte»)
 - Новый пункт меню **Texte** (группа «Inhalte»), `src/components/TextsPage.tsx` + `texts-page.css`; чистые функции в `src/application/text-overview.ts`.

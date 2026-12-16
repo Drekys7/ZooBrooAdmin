@@ -3,6 +3,7 @@ import {
   CategoryTypeSchema,
   LocaleCodeSchema,
   MarkerOverridesSchema,
+  TextSourceSchema,
   MarkerStyleSchema,
   PhotoCreditSchema,
   type Asset,
@@ -93,6 +94,8 @@ const PackItemSchema = z.object({
   visible: z.boolean().optional(),
   markerOverrides: MarkerOverridesSchema.nullable().optional(),
   translations: z.record(LocaleCodeSchema, z.object({ title: z.string(), subtitle: z.string(), description: z.string() }).partial().strict()).optional(),
+  /** Admin only, not published: origin of the texts ("zoo-website", "zoobroo", "zoo"); null removes it. */
+  textSource: TextSourceSchema.nullable().optional(),
 }).strict();
 
 const ZoomSchema = z.number().finite().min(0.1).max(4);
@@ -280,6 +283,7 @@ export function applyContentPack(projectValue: MapProject, packValue: unknown, o
     const patch: Partial<MapItem> = {};
     if (entry.category !== undefined) patch.categoryId = entry.category;
     if (entry.coverFocusX !== undefined) patch.coverFocusX = entry.coverFocusX || undefined;
+    if (entry.textSource !== undefined) patch.textSource = entry.textSource ?? undefined;
     for (const field of ["title", "subtitle", "description", "visible", "markerOverrides"] as const) {
       if (entry[field] !== undefined) (patch as Record<string, unknown>)[field] = entry[field];
     }
@@ -526,6 +530,7 @@ export function exportContentPack(project: MapProject): ContentPack {
         visible: item.visible,
         markerOverrides: item.markerOverrides ?? undefined,
         translations: others(item.translations),
+        textSource: item.textSource,
       });
     }),
     ...(zones ? {

@@ -1,6 +1,20 @@
 import { groupEntries } from "../domain/groups";
 import { hasTranslationValue } from "../domain/localization";
-import type { MapCategory, MapFact, MapItem, MapProject } from "../domain/models";
+import type { MapCategory, MapFact, MapItem, MapProject, TextSource } from "../domain/models";
+
+export const TEXT_SOURCE_LABELS: Record<TextSource, { label: string; short: string }> = {
+  "zoo-website": { label: "Website des Zoos", short: "Website" },
+  zoobroo: { label: "Vom Entwicklungsteam verfasst", short: "Entwicklungsteam" },
+  zoo: { label: "Vom Zoo", short: "Vom Zoo" },
+};
+
+/** Filter by origin of the texts; "none" = points without a source. */
+export type TextSourceFilter = TextSource | "none" | "";
+
+export function matchesTextSource(entry: TextEntry, source: TextSourceFilter): boolean {
+  if (!source) return true;
+  return source === "none" ? !entry.item.textSource : entry.item.textSource === source;
+}
 
 /** Texts of a point that visitors read. Animals have no subtitle. */
 export type ItemTextField = "title" | "subtitle" | "description";
