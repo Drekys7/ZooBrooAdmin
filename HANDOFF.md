@@ -527,7 +527,7 @@ npm run deploy:admin     # выкладка админки (сайт zoobros-dev
 - Модель: `reviewed?: boolean` у точки и участника группы (`MapItemBaseSchema`, `MapGroupMemberSchema`, `UpdateItemInputSchema`). В публикацию не попадает (поля копируются явно), при дублировании сбрасывается; `groupEntries` не переносит отметку точки на участников.
 - Functions пересобирать не нужно: старая `publishMap` просто отбросит неизвестное поле. Копия моделей в клиенте не менялась (там не нужна).
 - Тесты 301 (новый `src/test/texts.test.tsx`), tsc 0, eslint 0. Проверено в браузере на локальных данных (1440×900): таблица, правка EN, «Geprüft und weiter», «Auf Karte zeigen», Strg+Z.
-- Не задеплоено.
+- Задеплоено `npm run deploy:admin` (16.12): живая сборка `index-BNmPfPJC.js` содержит раздел. На данных Оснабрюка в Firebase Claude его не открывал.
 
 ### 2026-12-16 (QR-код в окне «Veröffentlichen»)
 - `PublicMapLink` под ссылкой показывает QR-код адреса карты (SVG, коррекция M, поле 4 модуля) и кнопку «QR-Code speichern» (скачивает `qr-<slug>.svg`, годится для печати).
