@@ -52,6 +52,16 @@ export interface ImagePoint {
 export interface MapFocusRequest {
   requestId: number;
   position: NormalizedPosition;
+  /** Jump straight to the point, zoomed in close (e.g. "Auf Karte zeigen" from the Texte section). */
+  zoomIn?: boolean;
+}
+
+/** Zoom of "Auf Karte zeigen": four times the whole-map view, never further out than the current view. */
+const FOCUS_ZOOM_STEP = 2;
+
+export function focusZoom(fitZoom: number, currentZoom: number, maxZoom: number): number {
+  const close = fitZoom + FOCUS_ZOOM_STEP;
+  return Math.min(maxZoom, Math.max(Number.isFinite(currentZoom) ? currentZoom : close, close));
 }
 
 export interface MapCanvasProps {
@@ -1265,19 +1275,21 @@ export function MapCanvas({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !focusRequest) return;
+    const target = positionToLatLng(focusRequest.position, safeDimension(backgroundWidth), safeDimension(backgroundHeight));
 
-    map.panTo(
-      positionToLatLng(
-        focusRequest.position,
-        safeDimension(backgroundWidth),
-        safeDimension(backgroundHeight),
-      ),
-      {
-        animate: true,
-        duration: 0.4,
-        easeLinearity: 0.25,
-      },
-    );
+    if (!focusRequest.zoomIn) {
+      map.panTo(target, { animate: true, duration: 0.4, easeLinearity: 0.25 });
+      return;
+    }
+    // The map may have been hidden until this render (another section was open): Leaflet still
+    // knows the size of the hidden container, so measure it before centring on the point.
+    map.invalidateSize({ pan: false });
+    const bounds = boundsRef.current;
+    const current = stateRef.current;
+    const padding: [number, number] = current.phonePreview ? [14, 14] : [30, 30];
+    if (bounds) applyMapViewSettings(map, bounds, current.width, current.height, mapViewSettingsForMode(current.phonePreview, current.mapSettings), padding);
+    const fitZoom = bounds ? unconstrainedFitZoom(map, bounds, padding) : map.getZoom();
+    map.setView(target, focusZoom(fitZoom, map.getZoom(), map.getMaxZoom()), { animate: false });
   }, [backgroundHeight, backgroundWidth, focusRequest]);
 
   useEffect(() => {

@@ -208,13 +208,14 @@ function App({ zooId }: { zooId: string }) {
     return { ...next, translations: { ...(source.translations ?? {}), [contentLocale]: translated } }
   }, [contentLocale, project])
 
-  const focusItemOnMap = useCallback((itemId: string) => {
+  const focusItemOnMap = useCallback((itemId: string, zoomIn = false) => {
     const item = project?.items.find((entry) => entry.id === itemId)
     if (!item) return
     mapFocusRequestId.current += 1
     setMapFocusRequest({
       requestId: mapFocusRequestId.current,
       position: item.position,
+      zoomIn,
     })
   }, [project])
 
@@ -633,7 +634,7 @@ function App({ zooId }: { zooId: string }) {
           openSection('points')
           editor.setSelectedItemId(rootId)
           setInspectorEntry({ rootId, entryId })
-          focusItemOnMap(rootId)
+          focusItemOnMap(rootId, true)
         }}
       />}
       {section === 'events' && <EventManager

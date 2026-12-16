@@ -6,6 +6,7 @@ import {
   missingTranslations, textEntries, updateItem, updateProjectLanguages,
 } from '../application'
 import { TextsPage } from '../components/TextsPage'
+import { focusZoom } from '../components/MapCanvas'
 import { createEmptyProject, seedProjectTranslations, type MapItem, type MapProject } from '../domain'
 
 afterEach(cleanup)
@@ -127,6 +128,13 @@ describe('Texte section', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Zebra geprüft' }))
     expect(screen.queryByRole('checkbox', { name: 'Zebra geprüft' })).toBeNull()
     expect(screen.getByRole('button', { name: /2 \/ 4 geprüft/ })).toBeInTheDocument()
+  })
+
+  it('shows a point on the map zoomed in close, but never further out than now and not past the limit', () => {
+    expect(focusZoom(-1, -1, 4)).toBe(1)
+    expect(focusZoom(-1, 2.5, 4)).toBe(2.5)
+    expect(focusZoom(-1, -1, 0.5)).toBe(0.5)
+    expect(focusZoom(-1, Number.NaN, 4)).toBe(1)
   })
 
   it('finds points by text in both languages', () => {
