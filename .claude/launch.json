@@ -23,6 +23,13 @@
       "url": "http://127.0.0.1:5177"
     },
     {
+      "name": "gps-calibration",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["vite", "tools/gps-calibration/public", "--host", "127.0.0.1", "--port", "5179", "--strictPort"],
+      "port": 5179,
+      "url": "http://127.0.0.1:5179"
+    },
+    {
       "name": "client-emulators",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["--prefix", "C:/Users/ssbor/Documents/GitHub/ZoobrooClient", "run", "dev:emulators"],

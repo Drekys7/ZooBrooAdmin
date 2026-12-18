@@ -1,0 +1,4 @@
+# Kartenbilder und Punktlisten sind Daten (Lage, Rechte Dritter) und bleiben außerhalb von Git.
+public/karten/
+archiv/
+.firebase/

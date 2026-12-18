@@ -1,0 +1,56 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+:root { --green: #1d6043; --red: #c62828; --ink: #20302a; --muted: #5f6f67; --line: #dde3dc; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; color: var(--ink); background: #f3f4ef; font: 16px/1.4 system-ui, sans-serif; }
+
+.top { display: flex; align-items: center; gap: 10px; padding: max(8px, env(safe-area-inset-top)) 12px 8px; background: #fff; border-bottom: 1px solid var(--line); }
+.top strong { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chip { padding: 5px 10px; border-radius: 99px; color: #fff; background: #7b8781; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.chip.good { background: #23784f; }
+.chip.fair { background: #a15c00; }
+.chip.poor { background: var(--red); }
+
+main { position: relative; flex: 1; min-height: 0; }
+#map { position: absolute; inset: 0; z-index: 0; background: #e6e9e2; }
+#crosshair { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px; pointer-events: none;
+  background: linear-gradient(var(--red), var(--red)) center / 2px 100% no-repeat, linear-gradient(var(--red), var(--red)) center / 100% 2px no-repeat; }
+.round { position: absolute; right: 12px; bottom: 12px; width: 52px; min-height: 52px; padding: 0; border-radius: 50%; font-size: 26px; line-height: 1; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
+
+button { min-height: 48px; padding: 10px 16px; border: 1px solid var(--green); border-radius: 12px; color: #fff; background: var(--green); font: inherit; font-weight: 600; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+button.secondary, .round { color: var(--green); background: #fff; }
+button.quiet { min-height: 40px; padding: 6px 10px; border-color: transparent; color: var(--green); background: transparent; }
+button.danger { border-color: var(--red); color: var(--red); background: #fff; }
+button:focus-visible { outline: 3px solid #f0a020; outline-offset: 2px; }
+.buttons { display: flex; gap: 8px; }
+.buttons > button { flex: 1; }
+
+.panel { display: grid; gap: 10px; max-height: 55dvh; overflow: auto; padding: 12px 12px max(12px, env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--line); }
+.panel h2 { margin: 0; font-size: 19px; line-height: 1.25; }
+.panel p { margin: 0; }
+.panel .primary { min-height: 58px; font-size: 18px; }
+.hint { color: var(--muted); font-size: 14px; }
+progress { width: 100%; height: 10px; accent-color: var(--green); }
+.route { display: flex; align-items: center; gap: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.route span { flex: 1; font-size: 14px; }
+.route.is-on span { color: var(--red); font-weight: 600; }
+
+dialog { width: min(520px, calc(100vw - 24px)); max-height: 88dvh; padding: 16px; border: 0; border-radius: 16px; color: var(--ink); }
+dialog::backdrop { background: rgba(0, 0, 0, .45); }
+dialog > button { width: 100%; margin-top: 8px; }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; }
+.dialog-head h2 { margin: 0; }
+#point-list { margin: 0 0 12px; padding: 0; list-style: none; }
+#point-list button { display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 8px 4px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; color: var(--ink); background: none; text-align: left; font-weight: 400; }
+#point-list span:last-child { flex: none; color: var(--muted); font-size: 14px; }
+
+.message { position: fixed; z-index: 10; left: 12px; right: 12px; top: calc(64px + env(safe-area-inset-top)); padding: 12px 14px; border-radius: 12px; color: #fff; background: #26332d; }
+
+.point { display: grid; width: 100%; height: 100%; place-items: center; border: 2px solid #fff; border-radius: 50%; color: #fff; background: var(--red); font: 700 13px/1 system-ui, sans-serif; box-shadow: 0 1px 4px rgba(0, 0, 0, .5); }
+/* Whole map in view: many points on little space. */
+.overview .point:not(.selected) { transform: scale(.68); }
+.point.done { background: #23784f; }
+.point.selected { outline: 4px solid #f0a020; }
+.me { border: 3px solid #fff; border-radius: 50%; background: #1769e0; box-shadow: 0 0 0 1px rgba(0, 0, 0, .25), 0 2px 6px rgba(0, 0, 0, .4); }
+.me.stale { background: #7b8781; }
